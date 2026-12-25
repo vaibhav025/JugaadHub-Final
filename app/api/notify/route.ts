@@ -1,54 +1,36 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { handle, json, limit, clientIp } from "@/lib/server/http";
+import { requireUser } from "@/lib/server/auth";
+import { supabaseAdmin } from "@/lib/server/supabaseAdmin";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+// Records a successful sign-in (security log) and optionally alerts the admin on Telegram.
+// Requires a valid session; the email comes from the verified token, not the request body.
+export const POST = handle(async (req: Request) => {
+  const user = await requireUser(req);
+  await limit(`notify:${user.id}`, 5, 60_000);
 
-export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-    const { email } = body;
+  const userAgent = (req.headers.get("user-agent") || "unknown").slice(0, 300);
+  const ip = clientIp(req).slice(0, 64);
 
-    // 🌐 get client info
-    const userAgent = req.headers.get("user-agent") || "unknown";
-    const ip =
-      req.headers.get("x-forwarded-for") ||
-      req.headers.get("x-real-ip") ||
-      "unknown";
+  const { error } = await supabaseAdmin().from("logins").insert([{ email: user.email, ip, user_agent: userAgent }]);
+  if (error) console.error("[notify] login log failed:", error.message);
 
-    // 💾 INSERT (id + created_at auto)
-    const { error } = await supabase.from("logins").insert([
-      {
-        email,
-        ip,
-        user_agent: userAgent,
-      },
-    ]);
-
-    if (error) {
-      console.error("DB Error:", error);
-    }
-
-    // 🔔 TELEGRAM
-    await fetch(
-      `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,
-      {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (token && chatId) {
+    try {
+      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          chat_id: process.env.TELEGRAM_CHAT_ID,
-          text: `🚨 Login Alert\n\n👤 ${email}\n🌐 ${ip}\n📱 ${userAgent}\n🕒 ${new Date().toLocaleString()}`,
+          chat_id: chatId,
+          text: `🚨 Login Alert\n\n👤 ${user.email}\n🌐 ${ip}\n📱 ${userAgent}\n🕒 ${new Date().toISOString()}`,
         }),
-      }
-    );
-
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error(err);
-    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      console.error("[notify] telegram alert failed");
+    }
   }
-}
+
+  return json({ success: true });
+});

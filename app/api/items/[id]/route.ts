@@ -1,42 +1,14 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { handle, json, limit, dbError } from "@/lib/server/http";
+import { requireUser, routeId } from "@/lib/server/auth";
+import { supabaseAdmin } from "@/lib/server/supabaseAdmin";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-
-// FIX: Yahan ANON_KEY ki jagah SERVICE_ROLE_KEY use kar rahe hain RLS bypass karne ke liye
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!; 
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> } 
-) {
-  try {
-    const resolvedParams = await params;
-    const itemId = resolvedParams.id;
-    
-    console.log(`Deleting item from Supabase DB: ${itemId}`);
-
-    const { data, error } = await supabase
-      .from('items') 
-      .delete()
-      .eq('id', itemId);
-
-    if (error) {
-      console.error("Supabase Error:", error.message);
-      throw new Error(error.message);
-    }
-
-    return NextResponse.json(
-      { message: "Item successfully removed from Database" },
-      { status: 200 }
-    );
-
-  } catch (error: any) {
-    console.error("Delete handler error:", error);
-    return NextResponse.json(
-      { error: "Failed to remove item", details: error.message },
-      { status: 500 }
-    );
-  }
-}
+// Take a listing down (owner or admin). The row is archived, not deleted, because past rentals refer
+// to it; open offers are cancelled, and an item that's rented out can't be removed.
+export const DELETE = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
+  const user = await requireUser(req);
+  await limit(`item-delete:${user.id}`, 10, 60_000);
+  const id = routeId((await ctx.params).id);
+  const { error } = await supabaseAdmin().rpc("jh_archive_item", { p_user: user.id, p_item: id });
+  if (error) throw dbError(error);
+  return json({ message: "Item removed" });
+});
