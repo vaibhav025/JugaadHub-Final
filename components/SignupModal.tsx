@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { supabase } from "@/lib/supabaseClient";
+import { api } from "@/lib/api";
 
 export default function SignupModal() {
 
@@ -65,13 +66,7 @@ export default function SignupModal() {
       
       const userEmail = data.user.email!;
 
-      await fetch("/api/notify", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email: userEmail }),
-      });
+      await api("/api/notify", { body: {} });
 
       const name =
         userEmail
@@ -101,24 +96,28 @@ export default function SignupModal() {
   };
 
   return (
-    <div>
+    <div className="surface-raised w-full max-w-md rounded-2xl p-6 animate-slide-up">
       {/* 👉 basic inputs (add UI later) */}
-      <form onSubmit={handleSignup}>
+      <form onSubmit={handleSignup} className="space-y-4">
         <input
           type="email"
           placeholder="Email"
+          aria-label="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          className="input-field py-3"
         />
 
         <input
           type="password"
           placeholder="Password"
+          aria-label="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          className="input-field py-3"
         />
 
-        <button type="submit">
+        <button type="submit" className="btn-primary w-full py-3">
           {loading ? "Creating..." : "Sign Up"}
         </button>
       </form>

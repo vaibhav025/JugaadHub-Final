@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { supabase } from "@/lib/supabaseClient";
-import OwnerOfferModal from "./OwnerOfferModal";
+import { RENTAL_COLUMNS } from "@/lib/columns";
+import OwnerOfferModal, { type OfferRental } from "./OwnerOfferModal";
 import FinalPaymentModal from "./FinalPaymentModal";
+import { OFFER_VALID_HOURS } from "@/lib/config";
 
 export default function OfferListener() {
-  const { user } = useApp();
-  const [pendingOffer, setPendingOffer] = useState<any>(null);
+  const { user, showToast } = useApp();
+  const [pendingOffer, setPendingOffer] = useState<OfferRental | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -22,35 +24,42 @@ export default function OfferListener() {
       if (forcedPayId) {
         const { data } = await supabase
           .from("rentals")
-          .select("*, items(title, image)")
+          .select(`${RENTAL_COLUMNS}, items(title, image)`)
           .eq("id", forcedPayId)
-          .single();
+          .maybeSingle();
+        // Clean the address bar either way, so a refresh doesn't ask again
+        window.history.replaceState({}, document.title, window.location.pathname);
         
         if (data && data.status === 'pending_payment') {
-          setPendingOffer(data);
-          // 🔥 URL CLEANER MAGIC: Ye URL se '?pay=' hata dega bina page refresh kiye!
-          window.history.replaceState({}, document.title, window.location.pathname);
+          setPendingOffer(data as unknown as OfferRental); // items(...) is a many-to-one join: an object at runtime, not an array
           return; // Stop here, show the forced modal
         }
+        showToast({ message: "This offer isn't waiting for payment any more.", type: "info" });
       }
 
       // 🔥 2. Normal Flow (Background polling)
       const { data } = await supabase
         .from("rentals")
-        .select(`*, items (title, image)`)
-        .or(`and(owner_id.eq.${user.id},offer_status.eq.pending),and(renter_id.eq.${user.id},offer_status.eq.countered),and(renter_id.eq.${user.id},offer_status.eq.accepted)`)
+        .select(`${RENTAL_COLUMNS}, items(title, image)`)
+        // Only live negotiations: legacy rows can carry an old offer_status on a rental that already finished
+        .or(`and(owner_id.eq.${user.id},offer_status.eq.pending,status.eq.pending),and(renter_id.eq.${user.id},offer_status.eq.countered,status.eq.pending),and(renter_id.eq.${user.id},offer_status.eq.accepted,status.eq.pending_payment)`)
         .order("created_at", { ascending: false });
 
       if (data && data.length > 0) {
         // Find the first offer that hasn't been dismissed by the user in this session
         const offerToShow = data.find((offer) => {
           if (offer.offer_status === 'accepted') {
-            return !sessionStorage.getItem(`dismissed_pay_${offer.id}`);
+            if (Date.parse(offer.updated_at) < Date.now() - OFFER_VALID_HOURS * 3_600_000) return false; // expired
+            try {
+              return !localStorage.getItem(`dismissed_pay_${offer.id}`);
+            } catch {
+              return true;
+            }
           }
           return true; // Pending and Countered offers always show
         });
 
-        setPendingOffer(offerToShow || null);
+        setPendingOffer((offerToShow as unknown as OfferRental | undefined) || null);
       } else {
         setPendingOffer(null);
       }
@@ -64,7 +73,7 @@ export default function OfferListener() {
         "postgres_changes",
         { event: "*", schema: "public", table: "rentals" },
         (payload) => {
-          const newData = payload.new as any;
+          const newData = payload.new as Partial<OfferRental>;
           if (newData && (newData.owner_id === user.id || newData.renter_id === user.id)) {
             fetchPendingOffers();
           }
@@ -75,9 +84,9 @@ export default function OfferListener() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, showToast]);
 
-  if (!pendingOffer) return null;
+  if (!user || !pendingOffer) return null;
 
   if (pendingOffer.offer_status === "accepted" && pendingOffer.renter_id === user?.id) {
     return (

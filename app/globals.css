@@ -2,37 +2,384 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #F0EDE5;
-  --foreground: #004643;
-  --cyprus: #004643;
-  --sand: #F0EDE5;
+/* ─────────────────────────────────────────────────────────────
+   JugaadHub design tokens — "Nature" theme
+   Source: tweakcn registry preset `nature`
+   (https://tweakcn.com/r/themes/nature.json), the preset behind
+   21st.dev's theme editor (?from=nature). Values are copied verbatim
+   as OKLCH channels; Tailwind wraps them as oklch(var(--x) / α).
+   Tokens marked "derived" are JugaadHub additions built from the
+   same hues for states the preset doesn't define.
+   ───────────────────────────────────────────────────────────── */
+
+@layer base {
+  /* Light (default). `.theme-invert` inside dark mode flips back to light. */
+  :root,
+  .dark .theme-invert {
+    --background: 0.9711 0.0074 80.7211;
+    --foreground: 0.3000 0.0358 30.2042;
+    --card: 0.9711 0.0074 80.7211;
+    --card-foreground: 0.3000 0.0358 30.2042;
+    --popover: 0.9711 0.0074 80.7211;
+    --popover-foreground: 0.3000 0.0358 30.2042;
+    --primary: 0.5234 0.1347 144.1672;
+    --primary-foreground: 1.0000 0 0;
+    --secondary: 0.9571 0.0210 147.6360;
+    --secondary-foreground: 0.4254 0.1159 144.3078;
+    --muted: 0.9370 0.0142 74.4218;
+    --muted-foreground: 0.4495 0.0486 39.2110;
+    --accent: 0.8952 0.0504 146.0366;
+    --accent-foreground: 0.4254 0.1159 144.3078;
+    --destructive: 0.5386 0.1937 26.7249;
+    --destructive-foreground: 1.0000 0 0;
+    --border: 0.8805 0.0208 74.6428;
+    --input: 0.8805 0.0208 74.6428;
+    --ring: 0.5234 0.1347 144.1672;
+    --chart-1: 0.6731 0.1624 144.2083;
+    --chart-2: 0.5752 0.1446 144.1813;
+    --chart-3: 0.5234 0.1347 144.1672;
+    --chart-4: 0.4254 0.1159 144.3078;
+    --chart-5: 0.2157 0.0453 145.7256;
+
+    /* derived: readable red text, and an ochre "warning" from the earth hues */
+    --destructive-text: 0.4900 0.1800 27.0000; /* derived: darker than --destructive so text on its 10% tint clears 4.5:1 */
+    --warning: 0.7686 0.1286 74.0000;
+    --warning-foreground: 0.4520 0.0890 55.0000;
+
+    --radius: 0.5rem;
+    --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
+    --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
+    --shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
+    --shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
+    --shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 2px 4px -1px hsl(0 0% 0% / 0.10);
+    --shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 4px 6px -1px hsl(0 0% 0% / 0.10);
+    --shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10);
+    --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
+
+    color-scheme: light;
+  }
+
+  /* Dark. Class-scoped (not :root-only) so a subtree can opt in: the camera screen
+     uses `.dark`; the hidden spotlight layer uses `.theme-invert` (always the opposite palette). */
+  .dark,
+  .theme-invert {
+    --background: 0.2683 0.0279 150.7681;
+    --foreground: 0.9423 0.0097 72.6595;
+    --card: 0.3327 0.0271 146.9867;
+    --card-foreground: 0.9423 0.0097 72.6595;
+    --popover: 0.3327 0.0271 146.9867;
+    --popover-foreground: 0.9423 0.0097 72.6595;
+    --primary: 0.6731 0.1624 144.2083;
+    --primary-foreground: 0.2157 0.0453 145.7256;
+    --secondary: 0.3942 0.0265 142.9926;
+    --secondary-foreground: 0.8970 0.0166 142.5518;
+    --muted: 0.2926 0.0212 147.7496;
+    --muted-foreground: 0.8579 0.0174 76.0955;
+    --accent: 0.5752 0.1446 144.1813;
+    --accent-foreground: 0.9423 0.0097 72.6595;
+    --destructive: 0.5386 0.1937 26.7249;
+    --destructive-foreground: 0.9423 0.0097 72.6595;
+    --border: 0.3942 0.0265 142.9926;
+    --input: 0.3942 0.0265 142.9926;
+    --ring: 0.6731 0.1624 144.2083;
+    --chart-1: 0.7660 0.1179 145.2950;
+    --chart-2: 0.7185 0.1417 144.8887;
+    --chart-3: 0.6731 0.1624 144.2083;
+    --chart-4: 0.6291 0.1543 144.2031;
+    --chart-5: 0.5752 0.1446 144.1813;
+
+    /* derived */
+    --destructive-text: 0.7200 0.1500 27.0000;
+    --warning: 0.7686 0.1286 74.0000;
+    --warning-foreground: 0.8600 0.0900 80.0000;
+
+    color-scheme: dark;
+  }
+
+  html {
+    @apply bg-background;
+  }
+
+  /* derived: the preset's dark primary (L 0.67) is ~4.2:1 on the dark background — below WCAG AA
+     for body-size text. Text set in the primary colour uses the preset's lighter chart-1 green
+     (L 0.77) instead; fills, borders and rings keep the original primary. */
+  .dark .text-primary,
+  .theme-invert .text-primary {
+    color: oklch(var(--chart-1));
+  }
+  .dark .theme-invert .text-primary {
+    color: oklch(var(--primary));
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    letter-spacing: 0em;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* Inter headings: tighter tracking reads cleaner at display sizes */
+  .font-display {
+    letter-spacing: -0.025em;
+  }
+
+  ::selection {
+    @apply bg-primary/25 text-foreground;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+
+  /* The search box's clear button: the browser default is a blue glyph from no design system */
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 1rem;
+    width: 1rem;
+    cursor: pointer;
+    background-color: oklch(var(--muted-foreground));
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  input[type="search"]::-webkit-search-cancel-button:hover {
+    background-color: oklch(var(--foreground));
+  }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* ── Surfaces ── */
+  .surface {
+    @apply rounded-xl border border-border bg-card text-card-foreground shadow-sm;
+  }
+
+  /* Modals, menus, navbar, toasts */
+  .surface-raised {
+    @apply border border-border bg-popover text-popover-foreground shadow-xl;
+  }
+
+  /* Recessed well: bill breakdowns, stat values, OTP boxes */
+  .surface-muted {
+    @apply border border-border/70 bg-muted;
+  }
+
+  .surface-hover {
+    @apply transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lg;
+  }
+
+  .overlay {
+    @apply fixed inset-0 bg-black/40 backdrop-blur-[2px];
+  }
+
+  /* ── Buttons ── */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold transition-all duration-200 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-primary text-primary-foreground shadow-sm hover:bg-primary/90;
+  }
+
+  .btn-secondary {
+    @apply btn bg-secondary text-secondary-foreground hover:bg-accent;
+  }
+
+  .btn-outline {
+    @apply btn border border-input bg-background text-foreground hover:border-primary/40 hover:bg-secondary hover:text-secondary-foreground;
+  }
+
+  .btn-ghost {
+    @apply btn text-foreground hover:bg-muted;
+  }
+
+  .btn-danger {
+    @apply btn bg-destructive text-destructive-foreground hover:bg-destructive/90;
+  }
+
+  .icon-btn {
+    @apply inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground active:scale-95 disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  /* ── Form controls ── */
+  .input-field {
+    @apply w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm text-foreground shadow-xs transition-colors duration-200 placeholder:text-muted-foreground/70 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/20;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground;
+  }
+
+  /* ── Small elements ── */
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-none;
+  }
+
+  .divider {
+    @apply border-border;
+  }
+
+  /* Loading placeholder */
+  .skeleton {
+    @apply animate-shimmer rounded-lg bg-[linear-gradient(90deg,oklch(var(--muted))_0%,oklch(var(--border)/0.6)_50%,oklch(var(--muted))_100%)] bg-[length:200%_100%];
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Legacy keyframes still referenced via inline style={{ animation }} in older components */
 @keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes slideInRight {
-  from {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Category tiles (home). Each category has one muted earth accent,
+   used only here: a 4px band at rest that fills the tile bottom-up
+   on hover / keyboard focus / selection. Fills sit at L≈0.50 so
+   white text clears 4.5:1 in both themes.
+   ───────────────────────────────────────────────────────────── */
+:root {
+  --cat-videography: 0.52 0.11 65;
+  --cat-lab: 0.5 0.08 180;
+  --cat-electronics: 0.5 0.09 250;
+  --cat-books: 0.52 0.11 38;
+  --cat-tools: 0.5 0.09 125;
+  --cat-music: 0.5 0.09 330;
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer components {
+  .cat-tile {
+    @apply relative isolate flex flex-col overflow-hidden rounded-2xl border border-border bg-card text-left text-card-foreground shadow-sm outline-none;
+    transition:
+      transform 200ms var(--ease-out-quint),
+      box-shadow 200ms var(--ease-out-quint),
+      border-color 200ms var(--ease-out-quint);
+  }
+  /* The colour layer: a 4px band at rest, grown to full height by scaleY from the bottom edge */
+  .cat-tile::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: oklch(var(--cat));
+    transform-origin: bottom;
+    transform: scaleY(var(--cat-band, 0.04));
+    transition: transform 280ms var(--ease-out-quint);
+  }
+  .cat-tile .cat-tile-sub {
+    @apply text-muted-foreground;
+    transition: color 200ms var(--ease-out-quint);
+  }
+  .cat-tile .cat-tile-art {
+    color: oklch(var(--cat));
+    transition: transform 300ms var(--ease-out-quint), color 200ms var(--ease-out-quint);
+  }
+  .cat-tile .cat-tile-arrow {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(-4px);
+    transition: opacity 150ms var(--ease-out-quint), transform 200ms var(--ease-out-quint);
   }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+
+  /* Filled: pointer hover (only where hover exists), keyboard focus, or the selected category */
+  .cat-tile[aria-pressed="true"],
+  .cat-tile:focus-visible {
+    --cat-band: 1;
+    color: oklch(1 0 0);
   }
+  @media (hover: hover) {
+    .cat-tile:hover {
+      --cat-band: 1;
+      color: oklch(1 0 0);
+    }
+    .cat-tile:hover .cat-tile-sub { color: oklch(1 0 0 / 0.88); }
+    .cat-tile:hover .cat-tile-art { color: oklch(1 0 0 / 0.95); transform: translateY(-4px) scale(1.04); }
+    .cat-tile:hover .cat-tile-arrow { opacity: 1; transform: none; }
+    .cat-tile:hover { transform: translateY(-2px); @apply shadow-lg; border-color: oklch(var(--cat) / 0.6); }
+  }
+  .cat-tile[aria-pressed="true"] .cat-tile-sub,
+  .cat-tile:focus-visible .cat-tile-sub { color: oklch(1 0 0 / 0.88); }
+  .cat-tile[aria-pressed="true"] .cat-tile-art,
+  .cat-tile:focus-visible .cat-tile-art { color: oklch(1 0 0 / 0.95); transform: translateY(-4px) scale(1.04); }
+  .cat-tile[aria-pressed="true"] .cat-tile-arrow,
+  .cat-tile:focus-visible .cat-tile-arrow { opacity: 1; transform: none; }
+  .cat-tile:focus-visible {
+    transform: translateY(-2px);
+    @apply shadow-lg ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  .cat-tile[aria-pressed="true"] { border-color: oklch(var(--cat) / 0.6); }
+  .cat-tile:active { transform: scale(0.98); }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Home hero: drifting gear + hand-drawn headline accent.
+   Transform/opacity only. Reduced motion: the global rule above
+   collapses these to their end state, so gear sits still and the
+   strokes appear already drawn.
+   ───────────────────────────────────────────────────────────── */
+@layer components {
+  .gear {
+    animation:
+      gear-in 900ms var(--ease-out-quint) both,
+      gear-float var(--dur, 12s) ease-in-out var(--delay, 0s) infinite;
+    will-change: transform;
+  }
+  /* Shadows are baked into the WebP files (no CSS filter to repaint while moving). */
+  .gear-layer[data-paused] .gear {
+    animation-play-state: paused;
+  }
+  .hero-stroke path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: hero-draw var(--draw-dur, 650ms) var(--ease-out-quint) var(--draw-delay, 250ms) both;
+  }
+}
+
+/* A closed, uneven loop: each item wanders on its own path and breathes in and out (scale ≈ depth). */
+@keyframes gear-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--r0, 0deg)) scale(1); }
+  25% { transform: translate3d(calc(var(--dx) * 0.6), calc(var(--dy) * -1), 0) rotate(var(--r1, 0deg)) scale(1.05); }
+  50% { transform: translate3d(var(--dx), calc(var(--dy) * 0.25), 0) rotate(var(--r0, 0deg)) scale(0.96); }
+  75% { transform: translate3d(calc(var(--dx) * 0.2), var(--dy), 0) rotate(var(--r1, 0deg)) scale(1.03); }
+}
+@keyframes gear-in {
+  from { opacity: 0; }
+}
+@keyframes hero-draw {
+  to { stroke-dashoffset: 0; }
 }

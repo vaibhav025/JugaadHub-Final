@@ -7,6 +7,9 @@ import AddItemModal from "@/components/AddItemModal";
 import CheckoutModal from "@/components/CheckoutModal";
 import Toast from "@/components/Toast";
 import BottomNav from "@/components/BottomNav";
+import CampusOnlyDialog from "@/components/CampusOnlyDialog";
+import OfferListener from "@/components/OfferListener";
+import VerificationRadar from "@/components/VerificationRadar";
 
 function GlobalOverlays() {
   const { showLoginModal, showAddItemModal } = useApp();
@@ -16,6 +19,9 @@ function GlobalOverlays() {
       {showAddItemModal && <AddItemModal />}
       <CheckoutModal />
       <Toast />
+      <CampusOnlyDialog />
+      <OfferListener />
+      <VerificationRadar />
       <BottomNav />
     </>
   );

@@ -1,208 +1,185 @@
 "use client";
 
-import { ArrowRight, ShieldCheck, Zap, Users } from "lucide-react";
-import { useApp, type Item } from "@/context/AppContext";
+import Link from "next/link";
+import { ArrowRight, ArrowDown, ShieldCheck, GraduationCap, KeyRound, Plus, Wallet } from "lucide-react";
+import { useApp } from "@/context/AppContext";
+import { useActiveRentals } from "@/lib/useActiveRentals";
+import FloatingGear from "@/components/home/FloatingGear";
 
-// Visual styles for the 3 floating cards (Colors, rotations, and z-indexes)
-const CARD_VISUALS = [
-  { rotate: "-rotate-6", z: "z-10", color: "from-[#004643]/10 to-[#004643]/20" },
-  { rotate: "rotate-2", z: "z-20", color: "from-blue-100 to-cyan-100" },
-  { rotate: "rotate-6", z: "z-10", color: "from-emerald-100 to-teal-100" },
-];
+const scrollToFeed = () => document.getElementById("marketplace")?.scrollIntoView({ behavior: "smooth" });
 
-// Fallback emojis just in case an image is missing
-const CATEGORY_EMOJIS: Record<string, string> = {
-  "Videography": "📷",
-  "Lab Gear": "🧪",
-  "Electronics": "💻",
-  "Books": "📚",
-  "Tools": "🔧",
-  "Music": "🎸",
+/** "vaibhav.s25" → "Vaibhav" */
+const firstName = (name: string) => {
+  const first = name.split(/[\s._-]/)[0] || name;
+  return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
 };
 
-// Fallback data with actual high-quality placeholder images
-const FALLBACK_ITEMS = [
-  { 
-    id: "mock-1", 
-    title: "Sony A7III", 
-    dailyRent: 800, 
-    category: "Videography", 
-    image: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?q=80&w=500&auto=format&fit=crop",
-    isMock: true 
-  },
-  { 
-    id: "mock-2", 
-    title: "MacBook Pro M1", 
-    dailyRent: 500, 
-    category: "Electronics", 
-    image: "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?q=80&w=500&auto=format&fit=crop",
-    isMock: true 
-  },
-  { 
-    id: "mock-3", 
-    title: "DJI Ronin Gimbal", 
-    dailyRent: 400, 
-    category: "Videography", 
-    image: "https://images.unsplash.com/photo-1620882613528-7667ffeb8a92?q=80&w=500&auto=format&fit=crop",
-    isMock: true 
-  },
-];
-
-// Speed Optimization Function (Same as ProductCard for fast loading)
-const getOptimizedUrl = (url: string) => {
-  if (!url || !url.includes("cloudinary")) return url;
-  return url.replace("/upload/", "/upload/f_auto,q_auto,w_500/");
-};
-
+// Everyone gets the hero (the logo always brings you back here); signed-in students also get their status strip.
 export default function HeroSection() {
-  const { user, items, setShowLoginModal, setShowAddItemModal, setCheckoutItem } = useApp();
+  const { user } = useApp();
+  return (
+    <>
+      <Hero />
+      {user && <StatusStrip userId={user.id} name={user.name} />}
+    </>
+  );
+}
 
-  // Real data array banaya (Top 3 items) + Fill gaps with fallbacks
-  const displayItems = items.length >= 3 
-    ? items.slice(0, 3) 
-    : [...items, ...FALLBACK_ITEMS.slice(items.length, 3)];
-
-  const handleStartRenting = () => {
-    if (!user) {
-      setShowLoginModal(true);
-    } else {
-      const el = document.getElementById("marketplace");
-      el?.scrollIntoView({ behavior: "smooth" });
-    }
-  };
-
-  const handleListGear = () => {
-    if (!user) {
-      setShowLoginModal(true);
-    } else {
-      setShowAddItemModal(true);
-    }
-  };
-
-  const handleCardClick = (item: any) => {
-    if (item.isMock) {
-      handleStartRenting();
-      return;
-    }
-    if (!user) {
-      setShowLoginModal(true);
-      return;
-    }
-    if (user.id === item.owner_id) {
-      handleStartRenting();
-      return;
-    }
-    setCheckoutItem(item as Item);
-  };
+function Hero() {
+  const { items, setShowLoginModal, setShowAddItemModal, user } = useApp();
+  const listGear = () => (user ? setShowAddItemModal(true) : setShowLoginModal(true));
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-br from-[#F0EDE5] via-[#F0EDE5] to-[#004643]/10 pt-14 pb-20">
-      {/* Decorative blobs */}
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-[#004643]/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-[#004643]/8 rounded-full blur-3xl translate-y-1/2 -translate-x-1/3 pointer-events-none" />
+    <section aria-labelledby="hero-heading" className="relative isolate">
+      <FloatingGear />
+      <div className="mx-auto flex max-w-4xl flex-col items-center px-4 pb-6 pt-8 text-center sm:pb-14 sm:pt-16 lg:pb-20 lg:pt-20">
+        <h1
+          id="hero-heading"
+          className="text-balance font-display text-[2.75rem] font-bold leading-[1.02] tracking-[-0.035em] text-foreground sm:text-6xl lg:text-[5.25rem]"
+        >
+          <span className="block">
+            Why{" "}
+            <span className="relative inline-block">
+              buy
+              <Underline />
+            </span>{" "}
+            it?
+          </span>
+          <span className="block">
+            Just{" "}
+            <span className="relative inline-block px-[0.06em] text-primary">
+              jugaad
+              <Oval />
+            </span>{" "}
+            it.
+          </span>
+        </h1>
 
-      <div className="max-w-7xl mx-auto px-4 flex flex-col lg:flex-row items-center gap-12 relative z-10">
-        {/* Left: Text */}
-        <div className="flex-1 text-center lg:text-left max-w-xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#004643]/10 text-[#004643] rounded-full text-xs font-semibold mb-6 border border-[#004643]/20">
-            <span className="w-1.5 h-1.5 bg-[#004643] rounded-full animate-pulse" />
-            Campus P2P Rental Marketplace · USICT
-          </div>
+        <p className="mt-4 max-w-xl text-pretty text-[15px] leading-relaxed text-muted-foreground sm:mt-6 sm:text-lg">
+          Borrow cameras, lab kits, books and tools by the day from verified USICT students. Your deposit stays held
+          until the gear comes back.
+        </p>
 
-          <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-black text-[#004643] leading-[1.08] tracking-tight mb-5">
-            Own the{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#004643] to-[#004643]/60">
-              Experience.
-            </span>
-            <br />
-            Rent the Gear.
-          </h1>
-
-          <p className="text-[#004643]/60 text-base sm:text-lg leading-relaxed mb-8 max-w-md mx-auto lg:mx-0">
-            Borrow cameras, lab equipment, textbooks and tech from verified
-            USICT students — secured by escrow, zero middlemen.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center gap-3 justify-center lg:justify-start mb-10">
-            <button
-              onClick={handleStartRenting}
-              className="flex items-center gap-2 px-7 py-3.5 bg-[#004643] text-[#F0EDE5] font-bold text-base rounded-2xl hover:bg-[#004643]/80 active:scale-95 transition-all shadow-lg shadow-[#004643]/20 w-full sm:w-auto justify-center"
-            >
-              Start Renting
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              onClick={handleListGear}
-              className="flex items-center gap-2 px-7 py-3.5 bg-[#F0EDE5] text-[#004643] font-bold text-base rounded-2xl hover:bg-[#004643]/5 active:scale-95 transition-all border border-[#004643]/20 shadow-sm w-full sm:w-auto justify-center"
-            >
-              List Your Gear →
-            </button>
-          </div>
-
-          <div className="flex flex-wrap justify-center lg:justify-start gap-6 text-sm text-[#004643]/60">
-            <div className="flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-[#004643]" />
-              <span>
-                <strong className="text-[#004643]">500+</strong> Students
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-[#004643]" />
-              <span>
-                <strong className="text-[#004643]">{items.length > 0 ? items.length : "400+"}</strong> Items Listed
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#004643]" />
-              <span>
-                <strong className="text-[#004643]">Escrow</strong> Protected
-              </span>
-            </div>
-          </div>
+        <div className="mt-5 flex w-full flex-row justify-center gap-2.5 sm:mt-8 sm:w-auto sm:gap-3">
+          <button onClick={scrollToFeed} className="btn-primary group flex-1 rounded-xl px-5 py-3 text-[15px] sm:flex-none sm:px-7 sm:py-3.5 sm:text-base">
+            Browse gear
+            <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+          </button>
+          <button onClick={listGear} className="btn-outline flex-1 rounded-xl bg-background/80 px-5 py-3 text-[15px] sm:flex-none sm:px-7 sm:py-3.5 sm:text-base">
+            List your gear
+          </button>
         </div>
 
-        {/* Right: Floating dynamic cards */}
-        <div className="flex-1 flex items-center justify-center relative min-h-[320px] w-full max-w-[420px]">
-          <div className="relative w-72 h-72">
-            {displayItems.map((item, i) => (
-              <div
-                key={item.id}
-                onClick={() => handleCardClick(item)}
-                // 🔥 YAHAN MAGIC HAI: Added hover:z-50, hover:rotate-0, hover:scale-110, aur smooth transitions
-                className={`absolute ${CARD_VISUALS[i].z} hover:z-50 ${CARD_VISUALS[i].rotate} hover:rotate-0 bg-[#F0EDE5] rounded-2xl shadow-xl border border-[#004643]/10 p-4 w-52 cursor-pointer transition-all duration-300 ease-out hover:scale-110 hover:-translate-y-2 hover:shadow-[0_20px_40px_-15px_rgba(0,70,67,0.3)]`}
-                style={{
-                  top: `${i * 30}%`,
-                  left: `${i * 10}%`,
-                  animationDelay: `${i * 0.2}s`,
-                }}
-              >
-                {/* 📸 IMAGE RENDERING AREA */}
-                <div className="w-full h-28 rounded-xl overflow-hidden mb-3 bg-[#004643]/5 relative shadow-inner">
-                  {item.image ? (
-                    <img
-                      src={getOptimizedUrl(item.image)}
-                      alt={item.title}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className={`w-full h-full bg-gradient-to-br ${CARD_VISUALS[i].color} flex items-center justify-center`}>
-                      <span className="text-3xl">{CATEGORY_EMOJIS[item.category] || "📦"}</span>
-                    </div>
-                  )}
-                </div>
-                
-                <div className="text-xs font-semibold text-[#004643]/40 mb-0.5 uppercase tracking-wider">
-                  {item.category}
-                </div>
-                <div className="text-sm font-bold text-[#004643] line-clamp-1">
-                  {item.title}
-                </div>
-                <div className="text-base font-black text-[#004643] mt-1">
-                  ₹{item.dailyRent}<span className="text-xs font-medium text-[#004643]/50">/day</span>
-                </div>
-              </div>
-            ))}
-          </div>
+        <ul className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground sm:mt-8 sm:text-sm">
+          <li className="flex items-center gap-1.5">
+            <GraduationCap className="h-4 w-4 text-primary" aria-hidden />
+            <span><strong className="font-semibold text-foreground">@std.ggsipu.ac.in</strong> only</span>
+          </li>
+          <li className="flex items-center gap-1.5">
+            <ShieldCheck className="h-4 w-4 text-primary" aria-hidden />
+            <span><strong className="font-semibold text-foreground">Deposit</strong> held until return</span>
+          </li>
+          <li className="hidden items-center gap-1.5 sm:flex">
+            <KeyRound className="h-4 w-4 text-primary" aria-hidden />
+            <span>OTP + photo at every handover</span>
+          </li>
+          {/* Live count only: no number until the catalogue has one */}
+          {items.length > 0 && (
+            <li className="hidden items-center gap-1.5 sm:flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
+              <span>
+                <strong className="font-semibold tabular-nums text-foreground">{items.length}</strong> {items.length === 1 ? "item" : "items"} listed
+              </span>
+            </li>
+          )}
+        </ul>
+
+        <a
+          href="#how-it-works"
+          className="group mt-6 hidden items-center gap-1.5 rounded-md text-sm font-semibold text-primary underline-offset-4 hover:underline sm:inline-flex"
+        >
+          How a rental works
+          <ArrowDown className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-y-0.5" aria-hidden />
+        </a>
+      </div>
+    </section>
+  );
+}
+
+// Hand-drawn strokes: pathLength=1 lets the CSS draw them with a dash offset (`.hero-stroke`).
+function Oval() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 240 90"
+      preserveAspectRatio="none"
+      className="hero-stroke pointer-events-none absolute -left-[0.26em] -top-[0.06em] h-[calc(100%+0.14em)] w-[calc(100%+0.52em)] overflow-visible"
+      style={{ "--draw-dur": "650ms", "--draw-delay": "250ms" } as React.CSSProperties}
+    >
+      <path
+        d="M152 8 C 92 2, 22 12, 10 40 C -2 70, 70 86, 128 84 C 190 82, 236 66, 232 40 C 228 14, 170 4, 96 9"
+        pathLength={1}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={3.2}
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+function Underline() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 120 16"
+      preserveAspectRatio="none"
+      className="hero-stroke pointer-events-none absolute -bottom-[0.2em] left-[-0.04em] h-[0.18em] w-[calc(100%+0.08em)] overflow-visible text-primary"
+      style={{ "--draw-dur": "350ms", "--draw-delay": "800ms" } as React.CSSProperties}
+    >
+      <path
+        d="M3 11 C 30 5, 72 3, 117 7"
+        pathLength={1}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={3.2}
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+// Returning students keep their status one glance away, below the hero.
+function StatusStrip({ userId, name }: { userId: string; name: string }) {
+  const { setShowAddItemModal } = useApp();
+  const activeRentals = useActiveRentals(userId);
+
+  return (
+    <section aria-label="Your account" className="mx-auto max-w-7xl px-4 pb-1">
+      <div className="surface flex flex-col gap-3 rounded-2xl px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <p className="min-w-0 text-sm text-muted-foreground">
+          <span className="font-semibold text-foreground">Welcome back, {firstName(name)}.</span>{" "}
+          {activeRentals > 0 ? (
+            <>
+              You have <strong className="font-semibold text-foreground tabular-nums">{activeRentals} active {activeRentals === 1 ? "rental" : "rentals"}</strong>. Handover codes, photos and returns are in your wallet.
+            </>
+          ) : (
+            "Find something for this week, or put idle gear to work."
+          )}
+        </p>
+        <div className="flex shrink-0 gap-2">
+          {activeRentals > 0 && (
+            <Link href="/wallet" className="btn-secondary rounded-lg px-3.5 py-2">
+              <Wallet className="h-4 w-4" aria-hidden />
+              Open wallet
+            </Link>
+          )}
+          <button onClick={() => setShowAddItemModal(true)} className={`${activeRentals > 0 ? "btn-outline" : "btn-primary"} rounded-lg px-3.5 py-2`}>
+            <Plus className="h-4 w-4" aria-hidden />
+            List gear
+          </button>
         </div>
       </div>
     </section>

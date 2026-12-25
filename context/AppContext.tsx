@@ -1,9 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from "react";
-import { supabase } from "@/lib/supabaseClient"; 
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from "react";
+import { supabase } from "@/lib/supabaseClient";
+import type { Session } from "@supabase/supabase-js";
+import { CATEGORIES, isAllowedEmail } from "@/lib/config";
 
-export type Category = "Videography" | "Lab Gear" | "Electronics" | "Books" | "Tools" | "Music";
+export type Category = (typeof CATEGORIES)[number];
 
 export interface Item {
   id: string;
@@ -11,7 +13,6 @@ export interface Item {
   category: Category;
   dailyRent: number;
   deposit: number;
-  owner: string;
   owner_id?: string;
   owner_name?: string;
   image: string;
@@ -20,6 +21,29 @@ export interface Item {
   description?: string;
   is_available?: boolean; 
   last_rental_days?: number;
+  max_days?: number | null;
+  rentals_count?: number;
+  /** Public, minimal state of a current rental (no parties/amounts), for card badges */
+  rental_state?: { handed_over: boolean; overdue: boolean; due_at: string | null };
+}
+
+// Public catalogue columns. The owner's email is deliberately not selected (and not readable).
+export const ITEM_COLUMNS =
+  'id, created_at, title, category, "dailyRent", deposit, owner_id, owner_name, image, rating, reviews, description, rentals_count, max_days, is_available, last_rental_days';
+
+// Items plus a minimal public rental state per listing, so cards can show In Escrow / Rented / Overdue.
+async function fetchItems() {
+  const [items, states] = await Promise.all([
+    supabase.from("items").select(ITEM_COLUMNS).order("created_at", { ascending: false }),
+    supabase.rpc("jh_active_rental_states"),
+  ]);
+  if (items.error || !items.data) return { data: null, error: items.error };
+  const byItem = new Map<string, NonNullable<Item["rental_state"]>>();
+  for (const st of (states.data as { item_id: string; handed_over: boolean; overdue: boolean; due_at: string | null }[] | null) ?? []) {
+    byItem.set(st.item_id, { handed_over: st.handed_over, overdue: st.overdue, due_at: st.due_at });
+  }
+  const data = (items.data as unknown as Item[]).map((i) => ({ ...i, rental_state: byItem.get(i.id) }));
+  return { data, error: null };
 }
 
 export interface User {
@@ -45,9 +69,15 @@ export interface Toast {
 
 interface AppContextType {
   user: User | null;
+  /** False until the saved session has been checked, so pages don't treat a refresh as signed out */
+  authReady: boolean;
   setUser: (user: User | null) => void;
   items: Item[];
-  addItem: (item: any) => Promise<void>;
+  itemsLoading: boolean;
+  /** True when the last catalogue fetch failed (shown as a retryable state, not "empty") */
+  itemsError: boolean;
+  /** Re-fetch the catalogue, e.g. after a booking changes availability */
+  refreshItems: () => Promise<void>;
   showLoginModal: boolean;
   setShowLoginModal: (v: boolean) => void;
   showAddItemModal: boolean;
@@ -60,6 +90,10 @@ interface AppContextType {
   setSearchQuery: (query: string) => void;
   toast: Toast | null;
   showToast: (toast: Toast) => void;
+  /** Set when someone tries to use a non-campus email; drives the CampusOnlyDialog popup. */
+  campusBlock: { email: string | null } | null;
+  showCampusBlock: (email?: string | null) => void;
+  dismissCampusBlock: () => void;
   unreadCount: number; 
   markChatAsRead: (senderId: string) => Promise<void>; 
 }
@@ -68,38 +102,66 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
+  const [itemsLoading, setItemsLoading] = useState(true);
+  const [itemsError, setItemsError] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showAddItemModal, setShowAddItemModal] = useState(false);
   const [checkoutItem, setCheckoutItem] = useState<Item | null>(null);
   const [toast, setToastState] = useState<Toast | null>(null);
+  const [campusBlock, setCampusBlock] = useState<{ email: string | null } | null>(null);
+  const showCampusBlock = useCallback((email?: string | null) => setCampusBlock({ email: email?.trim() || null }), []);
+  const dismissCampusBlock = useCallback(() => setCampusBlock(null), []);
   const [unreadCount, setUnreadCount] = useState(0); 
 
   useEffect(() => {
-    const checkUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        setUser({
-          id: session.user.id,
-          email: session.user.email!,
-          name: session.user.user_metadata?.name || session.user.email!.split('@')[0], 
-        });
+    // Campus-only accounts. The database rejects new non-campus sign-ups; this also signs out any
+    // existing non-campus session (e.g. a personal Google account created before the rule existed).
+    const applySession = async (session: Session | null) => {
+      if (!session?.user) {
+        setUser(null);
+        return;
       }
+      if (!isAllowedEmail(session.user.email)) {
+        await supabase.auth.signOut();
+        setUser(null);
+        setCampusBlock({ email: session.user.email || null });
+        return;
+      }
+      const next: User = {
+        id: session.user.id,
+        email: session.user.email!,
+        name: session.user.user_metadata?.name || session.user.email!.split('@')[0],
+      };
+      // Token refreshes repeat the same user: keep the object so nothing is fetched again
+      setUser((prev) => (prev && prev.id === next.id && prev.email === next.email && prev.name === next.name ? prev : next));
     };
-    checkUser();
+
+    // Google sign-in that the database rejected comes back as ?error=…&error_description=… (or in the hash)
+    const showOAuthError = () => {
+      if (window.location.pathname === "/reset-password") return; // that page explains its own link errors
+      const params = new URLSearchParams(window.location.search);
+      const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const description = params.get("error_description") || hash.get("error_description");
+      if (!description) return;
+      const isDomainBlock = /database error saving new user|std\.ggsipu\.ac\.in/i.test(description);
+      if (isDomainBlock) setCampusBlock({ email: null });
+      else setToastState({ message: "Sign-in failed. Please try again.", type: "error" });
+      window.history.replaceState(null, "", window.location.pathname);
+    };
+
+    showOAuthError();
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => applySession(session))
+      .finally(() => setAuthReady(true));
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        setUser({
-          id: session.user.id,
-          email: session.user.email!,
-          name: session.user.user_metadata?.name || session.user.email!.split('@')[0],
-        });
-      } else {
-        setUser(null);
-      }
+      // Defer: calling supabase.auth inside this callback synchronously can deadlock the client
+      setTimeout(() => applySession(session), 0);
     });
 
     return () => {
@@ -107,20 +169,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const refreshItems = useCallback(async () => {
+    const { data, error } = await fetchItems();
+    if (data) setItems(data);
+    if (error) console.error("Error fetching items:", error);
+    setItemsError(!!error && !data);
+    setItemsLoading(false);
+  }, []);
+
   useEffect(() => {
     const fetchData = async () => {
-      const { data: itemsData, error: itemsError } = await supabase.from("items").select("*").order("created_at", { ascending: false });
-      if (itemsData) setItems(itemsData);
-      if (itemsError) console.error("Error fetching items:", itemsError);
+      await refreshItems();
 
       if (user) {
         const { data: msgData, error: msgError } = await supabase
           .from("messages")
           .select("*")
           .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
-          .order("created_at", { ascending: true });
-        
+          .order("created_at", { ascending: false })
+          .limit(1000); // the newest ones; the API never returns more than 1000 rows
+
         if (msgData) {
+          msgData.reverse();
           setChatMessages(msgData);
           const unread = msgData.filter(m => m.receiver_id === user.id && !m.is_read).length;
           setUnreadCount(unread);
@@ -132,7 +202,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     };
     fetchData();
-  }, [user]);
+  }, [user, refreshItems]);
 
   useEffect(() => {
     if (!user) return;
@@ -163,50 +233,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
+  // One timer at a time, so an older toast's timeout can't dismiss a newer message early
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showToast = useCallback((t: Toast) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
     setToastState(t);
-    setTimeout(() => setToastState(null), 4500);
+    toastTimer.current = setTimeout(() => setToastState(null), t.type === "error" ? 7000 : 4500);
   }, []);
-
-  const addItem = useCallback(async (itemData: any) => {
-    if (!user) {
-      showToast({ message: "Please login to add an item.", type: "error" });
-      return;
-    }
-
-    const payload = {
-      ...itemData,
-      owner_id: user.id,
-      owner_name: user.name,
-      owner: user.email,
-      rating: 5.0,
-      reviews: 0
-    };
-
-    const { error } = await supabase.from("items").insert([payload]);
-    if (error) {
-      showToast({ message: "Failed to add item", type: "error" });
-    } else {
-      showToast({ message: "Item added successfully! 🎉", type: "success" });
-      const { data } = await supabase.from("items").select("*").order("created_at", { ascending: false });
-      if (data) setItems(data);
-    }
-  }, [user, showToast]);
 
   const sendMessage = useCallback(
     async (text: string, receiverId: string) => {
       if (!user) return;
-      const { error } = await supabase.from("messages").insert([
-        {
-          text,
-          sender_id: user.id,
-          receiver_id: receiverId,
-          sender_name: user.name,
-          is_read: false 
-        },
-      ]);
+      // The database sets the sender's name, time and read state
+      const { error } = await supabase.from("messages").insert({ text, sender_id: user.id, receiver_id: receiverId });
       if (error) {
-        showToast({ message: "Message send failed", type: "error" });
+        const tooFast = error.message.includes("RATE_LIMITED");
+        showToast({ message: tooFast ? "You're sending messages too quickly. Wait a minute." : "Message send failed", type: "error" });
       }
     },
     [user, showToast]
@@ -219,7 +261,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       prev.map(m => (m.sender_id === senderId && m.receiver_id === user.id) ? { ...m, is_read: true } : m)
     );
     
-    setUnreadCount((prev) => {
+    setUnreadCount(() => {
       const remaining = chatMessages.filter(m => m.receiver_id === user.id && !m.is_read && m.sender_id !== senderId).length;
       return remaining > 0 ? remaining : 0;
     });
@@ -233,14 +275,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider
       value={{
-        user, setUser, items, addItem, 
+        user, authReady, setUser, items, itemsLoading, itemsError, refreshItems,
         showLoginModal, setShowLoginModal,
         showAddItemModal, setShowAddItemModal, 
         checkoutItem, setCheckoutItem,
         chatMessages, sendMessage,
         searchQuery, setSearchQuery, 
         toast, showToast,
-        unreadCount, markChatAsRead 
+        unreadCount, markChatAsRead,
+        campusBlock, showCampusBlock, dismissCampusBlock 
       }}
     >
       {children}

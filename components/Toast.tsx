@@ -5,44 +5,37 @@ import { useApp } from "@/context/AppContext";
 
 const STYLES = {
   error: {
-    wrapper: "bg-red-600 text-white border-red-700",
-    icon: <XCircle className="w-5 h-5 text-white shrink-0" />,
+    accent: "border-l-4 border-l-destructive",
+    icon: <XCircle className="h-5 w-5 shrink-0 text-destructive-text" />,
   },
   success: {
-    wrapper: "bg-emerald-600 text-white border-emerald-700",
-    icon: <CheckCircle2 className="w-5 h-5 text-white shrink-0" />,
+    accent: "border-l-4 border-l-primary",
+    icon: <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" />,
   },
   info: {
-    wrapper: "bg-[#004643] text-[#F0EDE5] border-[#004643]/80",
-    icon: <Info className="w-5 h-5 text-[#F0EDE5] shrink-0" />,
+    accent: "border-l-4 border-l-accent-foreground",
+    icon: <Info className="h-5 w-5 shrink-0 text-accent-foreground" />,
   },
 };
 
 export default function Toast() {
   const { toast, showToast } = useApp();
 
-  if (!toast) return null;
+  if (!toast || !toast.message) return null;
 
   const style = STYLES[toast.type];
 
   return (
-    <div
-      className="fixed top-4 right-4 z-[60] max-w-sm w-full"
-      style={{ animation: "slideInRight 0.3s ease-out" }}
-    >
-      <div
-        className={`flex items-start gap-3 px-4 py-3.5 rounded-2xl border shadow-lg ${style.wrapper}`}
-      >
+    <div className="fixed inset-x-3 top-3 z-[110] animate-slide-in-right sm:left-auto sm:right-4 sm:top-4 sm:w-full sm:max-w-sm">
+      <div role={toast.type === "error" ? "alert" : "status"} className={`surface-raised flex items-start gap-3 rounded-xl px-4 py-3.5 ${style.accent}`}>
         {style.icon}
-        <p className="text-sm font-semibold leading-snug flex-1">
-          {toast.message}
-        </p>
+        <p className="flex-1 text-sm font-medium leading-snug text-foreground">{toast.message}</p>
         <button
           onClick={() => showToast({ message: "", type: "info" })}
-          className="opacity-70 hover:opacity-100 transition mt-0.5"
+          className="mt-0.5 rounded-md text-muted-foreground transition hover:text-foreground"
           aria-label="Dismiss"
         >
-          <X className="w-4 h-4" />
+          <X className="h-4 w-4" />
         </button>
       </div>
     </div>

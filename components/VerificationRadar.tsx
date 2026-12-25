@@ -1,100 +1,124 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { AlertTriangle, Clock, X } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { supabase } from "@/lib/supabaseClient";
-import { Camera, AlertTriangle, Clock } from "lucide-react";
+import { RENTAL_COLUMNS } from "@/lib/columns";
+import { useNow } from "@/lib/useNow";
+import { DAY, autoRefundAt, canConfirmCondition, formatDue, isOverdue, lateFee, rentalTitle, type Rental } from "@/lib/rental";
 
+interface Reminder {
+  /** Changes when the situation changes, so a dismissed reminder can come back for something new */
+  key: string;
+  urgent: boolean;
+  title: string;
+  body: string;
+}
+
+/** The most important thing this person should do about one rental, if anything. */
+export function reminderFor(r: Rental, userId: string, now: number): Reminder | null {
+  if (r.status !== "active" || r.dispute_status === "open") return null;
+  const name = rentalTitle(r);
+  const isOwner = r.owner_id === userId;
+  const due = r.expected_return_at;
+
+  if (isOwner) {
+    if (r.returned_at && r.after_image)
+      return { key: `${r.id}:returned`, urgent: false, title: `${name} was returned`, body: `Check it and confirm. If something is wrong, report it before ${formatDue(autoRefundAt(r)!)}, when the deposit is refunded.` };
+    if (r.ext_status === "requested")
+      return { key: `${r.id}:ext`, urgent: false, title: "Extra days requested", body: `The renter wants ${name} for ${r.ext_days} more day${r.ext_days === 1 ? "" : "s"}.` };
+    if (isOverdue(r, now) && r.handed_over_at) return { key: `${r.id}:late`, urgent: true, title: `${name} is overdue`, body: `It was due back ${formatDue(due!)}. Message the renter. After 3 days you can report it as not returned.` };
+    return null;
+  }
+
+  if (isOverdue(r, now) && r.handed_over_at) {
+    const fee = lateFee(r, now);
+    return { key: `${r.id}:overdue:${fee}`, urgent: true, title: `Return ${name} now`, body: `It was due ${formatDue(due!)}. ${fee ? `Late fee so far: ₹${fee}.` : "A late fee starts 3 hours after that."} Take the return photo when you hand it back.` };
+  }
+  if (r.ext_status === "approved") return { key: `${r.id}:pay-ext`, urgent: false, title: "Extra days approved", body: `Pay for them on the Wallet page before ${formatDue(due!)}.` };
+  if (canConfirmCondition(r, now)) return { key: `${r.id}:condition`, urgent: false, title: `Check ${name}`, body: "Is it in the condition you expected? Record any damage now, so you aren't blamed for it later." };
+  if (due && r.handed_over_at && !r.after_image && Date.parse(due) - now < DAY) return { key: `${r.id}:due`, urgent: false, title: `${name} is due back soon`, body: `Return it by ${formatDue(due)}, or ask for extra days on the Wallet page.` };
+  return null;
+}
+
+const dismissedKey = "jh_dismissed_reminders";
+const readDismissed = (): string[] => {
+  try {
+    return JSON.parse(sessionStorage.getItem(dismissedKey) || "[]");
+  } catch {
+    return [];
+  }
+};
+
+/** Shows one reminder at a time about the user's active rentals, on every page except the wallet itself. */
 export default function VerificationRadar() {
   const { user } = useApp();
-  const [missingBefore, setMissingBefore] = useState<any>(null); // For Renter
-  const [missingAfter, setMissingAfter] = useState<any>(null);   // For Owner
+  const pathname = usePathname();
+  const now = useNow();
+  const [data, setData] = useState<{ userId: string; rentals: Rental[] } | null>(null);
+  const [dismissed, setDismissed] = useState<string[]>([]);
 
   useEffect(() => {
     if (!user) return;
-
-    const checkVerifications = async () => {
-      const now = new Date().toISOString();
-
-      // 1. FOR RENTER: Check if rental is active but 'Before Photo' is missing
-      const { data: renterData } = await supabase
+    let alive = true;
+    const load = async () => {
+      const { data: rows } = await supabase
         .from("rentals")
-        .select("*, items(title)")
-        .eq("renter_id", user.id)
-        .eq("status", "active") // OTP verify ho chuka hai
-        .is("before_image", null)
-        .limit(1);
-      
-      if (renterData && renterData.length > 0) setMissingBefore(renterData[0]);
-
-      // 2. FOR OWNER: Check if rental time is OVER and 'After Photo' is missing
-      const { data: ownerData } = await supabase
-        .from("rentals")
-        .select("*, items(title)")
-        .eq("owner_id", user.id)
+        .select(`${RENTAL_COLUMNS}, items(title)`)
         .eq("status", "active")
-        .lt("expected_return_at", now) // Time is UP!
-        .is("after_image", null)
-        .limit(1);
-
-      if (ownerData && ownerData.length > 0) setMissingAfter(ownerData[0]);
+        .or(`owner_id.eq.${user.id},renter_id.eq.${user.id}`)
+        .limit(50);
+      if (!alive) return;
+      setDismissed(readDismissed());
+      if (rows) setData({ userId: user.id, rentals: rows as unknown as Rental[] });
     };
+    load();
+    const t = setInterval(load, 5 * 60_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [user, pathname]);
 
-    checkVerifications();
-    // Check every 1 minute
-    const interval = setInterval(checkVerifications, 60000);
-    return () => clearInterval(interval);
-  }, [user]);
+  if (!user || data?.userId !== user.id || pathname === "/wallet" || pathname === "/chat") return null;
+  const reminder = data.rentals
+    .map((r) => reminderFor(r, user.id, now))
+    .filter((r): r is Reminder => !!r && !dismissed.includes(r.key))
+    .sort((a, b) => Number(b.urgent) - Number(a.urgent))[0];
+  if (!reminder) return null;
 
-  // Handle Renter Upload Click
-  const handleRenterUpload = () => {
-    alert(`Open Camera Modal to upload BEFORE photo for ${missingBefore.items.title}`);
-    // Yahan apna LiveCameraProof modal trigger karna
+  const dismiss = () => {
+    const next = [...dismissed, reminder.key];
+    setDismissed(next);
+    try {
+      sessionStorage.setItem(dismissedKey, JSON.stringify(next));
+    } catch {}
   };
-
-  // Handle Owner Upload Click
-  const handleOwnerUpload = () => {
-    alert(`Open Camera Modal to upload AFTER photo for ${missingAfter.items.title} to release security deposit!`);
-    // Yahan apna LiveCameraProof modal trigger karna
-  };
+  const Icon = reminder.urgent ? AlertTriangle : Clock;
 
   return (
-    <>
-      {/* RENTER ALERT: Needs Before Photo */}
-      {missingBefore && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-md bg-amber-100 border-2 border-amber-400 rounded-2xl p-4 shadow-2xl animate-in slide-in-from-bottom-5">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <h4 className="font-black text-amber-900 text-sm">Action Required: Verify Gear</h4>
-              <p className="text-xs text-amber-800 font-medium mt-1">
-                You recently received <b>{missingBefore.items.title}</b>. Please upload the "Before" photo immediately to avoid liability.
-              </p>
-              <button onClick={handleRenterUpload} className="mt-3 w-full flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl transition-all shadow-md shadow-amber-500/20">
-                <Camera className="w-4 h-4" /> Upload Before Photo
-              </button>
-            </div>
-          </div>
+    <div
+      role="status"
+      className={`surface-raised fixed bottom-24 left-1/2 z-40 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 rounded-2xl p-4 md:bottom-4 ${reminder.urgent ? "border-destructive/40" : "border-warning/40"}`}
+    >
+      <div className="flex items-start gap-3">
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${reminder.urgent ? "border-destructive/30 bg-destructive/10 text-destructive-text" : "border-warning/40 bg-warning/15 text-warning-foreground"}`}>
+          <Icon className="h-5 w-5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-foreground">{reminder.title}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{reminder.body}</p>
+          <Link href="/wallet" className="mt-2 inline-block text-xs font-semibold text-primary underline-offset-4 hover:underline">
+            Open wallet
+          </Link>
         </div>
-      )}
-
-      {/* OWNER ALERT: Needs After Photo (Rental Over) */}
-      {missingAfter && !missingBefore && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-md bg-rose-100 border-2 border-rose-400 rounded-2xl p-4 shadow-2xl animate-in slide-in-from-bottom-5">
-          <div className="flex items-start gap-3">
-            <Clock className="w-6 h-6 text-rose-600 shrink-0 mt-0.5 animate-pulse" />
-            <div className="flex-1">
-              <h4 className="font-black text-rose-900 text-sm">Rental Period Over!</h4>
-              <p className="text-xs text-rose-800 font-medium mt-1">
-                The rental for <b>{missingAfter.items.title}</b> has ended. Upload the "After" photo to verify its condition and release the escrow!
-              </p>
-              <button onClick={handleOwnerUpload} className="mt-3 w-full flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-md shadow-rose-600/20">
-                <Camera className="w-4 h-4" /> Verify Return (After Photo)
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+        <button onClick={dismiss} className="icon-btn -mr-1 -mt-1 h-8 w-8" aria-label="Dismiss reminder">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
   );
 }

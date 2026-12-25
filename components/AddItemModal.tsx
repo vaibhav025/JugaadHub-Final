@@ -1,22 +1,22 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { X, PackagePlus, Image as ImageIcon } from "lucide-react";
+import { PackagePlus, Image as ImageIcon, ChevronDown } from "lucide-react";
 import { useApp, type Category } from "@/context/AppContext";
-import { supabase } from "@/lib/supabaseClient";
-
-const CATEGORIES: Category[] = [
-  "Videography", "Lab Gear", "Electronics", "Books", "Tools", "Music",
-];
+import { api, errorMessage } from "@/lib/api";
+import { compressImage } from "@/lib/compressImage";
+import { CATEGORIES, minDepositFor } from "@/lib/config";
+import Modal from "@/components/ui/Modal";
 
 export default function AddItemModal() {
-  const { setShowAddItemModal, addItem, showToast, user } = useApp();
+  const { setShowAddItemModal, showToast, refreshItems } = useApp();
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<Category>("Electronics");
   const [description, setDescription] = useState("");
   const [dailyRent, setDailyRent] = useState("");
   const [deposit, setDeposit] = useState("");
+  const [itemValue, setItemValue] = useState("");
   const [maxDays, setMaxDays] = useState(10); 
   const [loading, setLoading] = useState(false);
   
@@ -29,8 +29,13 @@ export default function AddItemModal() {
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        showToast({ message: "Size < 5MB please!", type: "error" });
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        showToast({ message: "Please choose a JPEG, PNG or WebP image.", type: "error" });
+        e.target.value = "";
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) { // shrunk in the browser before upload
+        showToast({ message: "That photo is too large. Choose one under 20 MB.", type: "error" });
         return;
       }
       setImageFile(file);
@@ -38,138 +43,138 @@ export default function AddItemModal() {
     }
   };
 
-  const uploadToCloudinary = async (file: File) => {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upload_preset", process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!);
-
-    const res = await fetch(
-      `https://api.cloudinary.com/v1_1/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/image/upload`,
-      { method: "POST", body: formData }
-    );
-    
-    if (!res.ok) throw new Error("Cloudinary upload failed");
-    const data = await res.json();
-    return data.secure_url;
-  };
+  const minDeposit = minDepositFor(Number(itemValue) || 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!imageFile || !title.trim() || !dailyRent) {
-      showToast({ message: "All fields are required!", type: "error" });
+    if (!imageFile || !title.trim() || !dailyRent || !itemValue) {
+      showToast({ message: "Add a photo, name, rent and item value.", type: "error" });
+      return;
+    }
+    if (Number(deposit) < minDeposit) {
+      showToast({ message: `This item needs a deposit of at least ₹${minDeposit}.`, type: "error" });
       return;
     }
 
     setLoading(true);
     try {
-      const publicUrl = await uploadToCloudinary(imageFile);
+      const form = new FormData();
+      form.append("title", title.trim());
+      form.append("category", category);
+      form.append("description", description.trim());
+      form.append("dailyRent", dailyRent);
+      form.append("deposit", deposit || "0");
+      form.append("itemValue", itemValue);
+      form.append("maxDays", String(maxDays));
+      form.append("file", await compressImage(imageFile), "photo.jpg");
+      await api("/api/items", { form });
 
-      const newItem = {
-        title: title.trim(),
-        category,
-        description: description.trim(),
-        dailyRent: parseFloat(dailyRent),
-        deposit: parseFloat(deposit) || 0,
-        owner: user?.email ?? "anon@std.ggsipu.ac.in",
-        image: publicUrl, 
-      };
-
-      const { data, error } = await supabase.from("items").insert([
-        {
-          title: newItem.title,
-          category: newItem.category,
-          description: newItem.description,
-          dailyRent: newItem.dailyRent,
-          deposit: newItem.deposit,
-          owner: newItem.owner,
-          owner_id: user?.id,
-          image: newItem.image,
-          max_days: maxDays, 
-        },
-      ]);
-
-      if (error) throw error;
-      
       showToast({ message: "Item Listed Successfully!", type: "success" });
-      setTimeout(() => window.location.reload(), 1500); 
+      void refreshItems();
       close();
-    } catch (err: any) {
-      showToast({ message: err.message || "Something went wrong", type: "error" });
+    } catch (err: unknown) {
+      showToast({ message: errorMessage(err), type: "error" });
     } finally {
       setLoading(false);
     }
   };
 
   // Reusable input class for the custom theme
-  const inputClassName = "w-full px-4 py-3 rounded-xl border border-[#004643]/20 bg-white text-[#004643] placeholder-[#004643]/40 focus:ring-2 focus:ring-[#004643]/20 focus:border-[#004643] outline-none transition-all";
+  const inputClassName = "input-field py-3";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className="bg-[#F0EDE5] rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[90vh] overflow-y-auto" style={{ animation: "slideUp 0.25s ease-out" }}>
+    <Modal
+      title={
+        <>
+          List an Item
+          <span className="ml-2 text-xs font-sans font-semibold text-muted-foreground">Earn from your gear</span>
+        </>
+      }
+      icon={<PackagePlus className="w-4 h-4" />}
+      onClose={close}
+    >
+      {/* Form Body */}
+      <form onSubmit={handleSubmit} className="space-y-4">
         
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-[#004643]/10 bg-white/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[#004643]/10 rounded-xl flex items-center justify-center">
-              <PackagePlus className="w-5 h-5 text-[#004643]" />
-            </div>
-            <div>
-              <h2 className="text-lg font-black text-[#004643]">List an Item</h2>
-              <p className="text-xs font-semibold text-[#004643]/50">Earn from your gear</p>
-            </div>
-          </div>
-          <button onClick={close} className="p-2 text-[#004643]/40 hover:text-[#004643] hover:bg-[#004643]/10 rounded-xl transition">
-            <X className="w-5 h-5" />
-          </button>
+        {/* Image Upload Area */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Upload item photo"
+          onClick={() => fileInputRef.current?.click()}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), fileInputRef.current?.click())}
+          className={`relative h-40 sm:h-44 border-2 border-dashed rounded-xl cursor-pointer overflow-hidden flex flex-col items-center justify-center gap-2 transition-all ${imagePreview ? 'border-primary shadow-sm' : 'border-border bg-muted hover:border-primary/50'}`}
+        >
+          {imagePreview ? (
+            <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
+          ) : (
+            <>
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-card border border-border shadow-xs">
+                <ImageIcon className="w-6 h-6 text-primary" />
+              </span>
+              <p className="text-xs font-bold text-foreground">Upload Item Photo</p>
+              <p className="text-[11px] text-muted-foreground">JPEG, PNG or WebP</p>
+            </>
+          )}
+          <input type="file" ref={fileInputRef} onChange={handleImageChange} className="hidden" accept="image/jpeg,image/png,image/webp" />
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
-          
-          {/* Image Upload Area */}
-          <div onClick={() => fileInputRef.current?.click()} className={`relative h-40 border-2 border-dashed rounded-2xl cursor-pointer overflow-hidden flex flex-col items-center justify-center gap-2 transition-all ${imagePreview ? 'border-[#004643]' : 'border-[#004643]/30 bg-[#004643]/5 hover:bg-[#004643]/10'}`}>
-            {imagePreview ? (
-              <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
-            ) : (
-              <>
-                <ImageIcon className="w-8 h-8 text-[#004643]/40" />
-                <p className="text-xs font-bold text-[#004643]/80">Upload Item Photo</p>
-              </>
-            )}
-            <input type="file" ref={fileInputRef} onChange={handleImageChange} className="hidden" accept="image/*" />
-          </div>
+        <input type="text" maxLength={120} required placeholder="Item Name" aria-label="Item Name" value={title} onChange={(e) => setTitle(e.target.value)} className={inputClassName} />
 
-          <input type="text" placeholder="Item Name" value={title} onChange={(e) => setTitle(e.target.value)} className={inputClassName} />
-
-          <select value={category} onChange={(e) => setCategory(e.target.value as Category)} className={inputClassName}>
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+        <div className="relative">
+          <select value={category} aria-label="Category" onChange={(e) => setCategory(e.target.value as Category)} className={`${inputClassName} appearance-none pr-10 cursor-pointer`}>
+            {CATEGORIES.map(c => <option key={c} value={c} className="bg-popover text-popover-foreground">{c}</option>)}
           </select>
+          <ChevronDown aria-hidden className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <input type="number" placeholder="Rent/Day (₹)" value={dailyRent} onChange={(e) => setDailyRent(e.target.value)} className={inputClassName} />
-            <input type="number" placeholder="Security Deposit (₹)" value={deposit} onChange={(e) => setDeposit(e.target.value)} className={inputClassName} />
-          </div>
+        <div>
+          <textarea
+            rows={3}
+            maxLength={2000}
+            placeholder="Condition, what's included (charger, case, lens cap…), pickup spot"
+            aria-label="Description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className={`${inputClassName} resize-y leading-relaxed`}
+          />
+          <p className="ml-1 mt-1 text-[11px] text-muted-foreground">Optional, but renters book faster when they know the condition.</p>
+        </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#004643]/70 mb-1.5 ml-1">Maximum Rental Days Allowed</label>
-            <input 
-              type="number" 
-              min="1" 
-              max="30" 
-              placeholder="Max Days (e.g. 10)" 
-              value={maxDays} 
-              onChange={(e) => setMaxDays(Number(e.target.value))} 
-              className={inputClassName} 
-            />
-          </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <input type="number" required min={1} step={1} placeholder="Rent/Day (₹)" aria-label="Rent per day" value={dailyRent} onChange={(e) => setDailyRent(e.target.value)} className={inputClassName} />
+          <input type="number" min={minDeposit} step={1} placeholder="Security Deposit (₹)" aria-label="Security deposit" value={deposit} onChange={(e) => setDeposit(e.target.value)} className={inputClassName} />
+        </div>
 
-          {/* Submit Button */}
-          <button type="submit" disabled={loading} className="w-full py-4 mt-2 bg-[#004643] text-[#F0EDE5] font-bold rounded-2xl hover:bg-[#004643]/90 disabled:opacity-50 active:scale-95 transition-all shadow-lg shadow-[#004643]/20">
-            {loading ? "Optimizing & Uploading..." : "List Item Now"}
-          </button>
-        </form>
+        <div>
+          <label htmlFor="add-item-value" className="label ml-1">What would it cost to replace? (₹)</label>
+          <input id="add-item-value" type="number" required min={1} max={1000000} step={1} value={itemValue} onChange={(e) => setItemValue(e.target.value)} className={inputClassName} />
+          <p className="ml-1 mt-1 text-[11px] text-muted-foreground">
+            {minDeposit > 0
+              ? `Needs a deposit of at least ₹${minDeposit.toLocaleString()}. The deposit is all we can hold if the item is lost or damaged.`
+              : "The deposit is all we can hold if the item is lost or damaged, so set one that protects you."}
+          </p>
+        </div>
 
-      </div>
-    </div>
+        <div>
+          <label htmlFor="add-item-max-days" className="label ml-1">Maximum Rental Days Allowed</label>
+          <input 
+            id="add-item-max-days"
+            type="number" 
+            min="1" 
+            max="60" 
+            placeholder="Max Days (e.g. 10)" 
+            value={maxDays} 
+            onChange={(e) => setMaxDays(Number(e.target.value))} 
+            className={inputClassName} 
+          />
+        </div>
+
+        {/* Submit Button */}
+        <button type="submit" disabled={loading} className="btn-primary w-full py-3.5 mt-2 text-base rounded-xl">
+          {loading ? "Uploading…" : "List Item Now"}
+        </button>
+      </form>
+    </Modal>
   );
 }

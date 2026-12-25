@@ -1,317 +1,349 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Wallet, TrendingUp, History, CheckCircle2, PlusCircle, ShieldCheck, ArrowDownToLine, X, Loader2, Building2, ArrowUpRight, Camera, ExternalLink } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowLeft, History, PlusCircle, ShieldCheck, TrendingUp, Wallet } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { supabase } from "@/lib/supabaseClient";
+import { RENTAL_COLUMNS } from "@/lib/columns";
+import { api, errorMessage, useServerConfig } from "@/lib/api";
+import { LEDGER_LABELS, formatDue, moneyView, rentalTitle, type Rental } from "@/lib/rental";
+import { identityLabel } from "@/lib/identity";
+import { useIdentities } from "@/lib/useIdentities";
+import { useNow } from "@/lib/useNow";
 import AddMoneyModal from "@/components/AddMoneyModal";
-import LiveCameraProof from "@/components/LiveCameraProof"; 
+import HandoverOtpModal from "@/components/HandoverOtpModal";
+import LiveCameraProof from "@/components/LiveCameraProof";
+import RentalActionModal, { type ModalAction } from "@/components/wallet/RentalActionModal";
+import RentalCard, { type RentalAction } from "@/components/wallet/RentalCard";
+import WithdrawModal from "@/components/wallet/WithdrawModal";
+
+interface LedgerRow {
+  id: string;
+  amount: number;
+  balance_after: number;
+  kind: string;
+  created_at: string;
+}
+interface Withdrawal {
+  id: string;
+  amount: number;
+  status: "pending" | "paid" | "rejected";
+  reference: string | null;
+  created_at: string;
+}
+interface WalletData {
+  balance: number;
+  rentals: Rental[];
+  ledger: LedgerRow[];
+  withdrawals: Withdrawal[];
+  owed: number;
+}
+
+const MODAL_ACTIONS: RentalAction[] = ["cancel", "report", "extend", "confirm", "condition_bad", "pay_ext"];
 
 export default function WalletPage() {
-  const { user, showToast } = useApp();
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [walletBalance, setWalletBalance] = useState<number>(0);
-  const [loading, setLoading] = useState(true);
-  
+  const { user, authReady, showToast, sendMessage, setShowLoginModal, refreshItems } = useApp();
+  const now = useNow();
+  const canWithdraw = useServerConfig()?.withdrawals ?? false;
+  const [data, setData] = useState<WalletData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tab, setTab] = useState<"rentals" | "history">("rentals");
   const [showAddMoney, setShowAddMoney] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
-  const [withdrawAmount, setWithdrawAmount] = useState<number | "">("");
-  const [withdrawLoading, setWithdrawLoading] = useState(false);
+  const [payingDues, setPayingDues] = useState(false);
+  const [camera, setCamera] = useState<{ id: string; type: "before" | "after" } | null>(null);
+  const [otpRental, setOtpRental] = useState<Rental | null>(null);
+  const [otps, setOtps] = useState<Record<string, string>>({});
+  const [modal, setModal] = useState<{ action: ModalAction; rental: Rental } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  // 🔥 CAMERA MODAL STATES
-  const [showCamera, setShowCamera] = useState(false);
-  const [proofType, setProofType] = useState<"before" | "after">("before");
-  const [selectedRentalId, setSelectedRentalId] = useState<string>("");
+  // Name + enrollment of the other party, from their verified email
+  const identities = useIdentities((data?.rentals ?? []).flatMap((t) => [t.owner_id, t.renter_id]), !!user);
+  const party = (id: string, fallback: string) => (identities[id] ? identityLabel(identities[id]) : fallback);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!user) return;
-    
-    const { data: profileData } = await supabase
-      .from("profiles")
-      .select("wallet_balance")
-      .eq("id", user.id)
-      .single();
-    if (profileData) setWalletBalance(profileData.wallet_balance || 0);
-
-    const { data: rentalsData, error } = await supabase
-      .from("rentals")
-      .select(`*, items(title)`)
-      .or(`owner_id.eq.${user.id},renter_id.eq.${user.id}`)
-      .order("created_at", { ascending: false });
-
+    // Balances aren't readable from the browser directly; this function returns only the caller's own
+    const [balance, rentals, ledger, withdrawals, dues] = await Promise.all([
+      supabase.rpc("jh_my_wallet_balance"),
+      supabase.from("rentals").select(`${RENTAL_COLUMNS}, items(title)`).or(`owner_id.eq.${user.id},renter_id.eq.${user.id}`).order("created_at", { ascending: false }),
+      supabase.from("wallet_transactions").select("id, amount, balance_after, kind, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100),
+      supabase.from("withdrawals").select("id, amount, status, reference, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
+      supabase.from("dues").select("remaining").eq("user_id", user.id).gt("remaining", 0),
+    ]);
+    const error = balance.error || rentals.error || ledger.error || withdrawals.error || dues.error;
     if (error) {
-      console.error("Transaction fetch error:", error.message);
-    } else if (rentalsData) {
-      const ownerIds = [...new Set(rentalsData.map(r => r.owner_id).filter(Boolean))];
-      
-      const { data: ownersData, error: profileErr } = await supabase
-        .from("profiles")
-        .select("*")
-        .in("id", ownerIds);
-
-      if (profileErr) {
-        console.error("Profile Fetch Error:", profileErr.message);
-      }
-
-      const ownerNamesMap: Record<string, string> = {};
-      if (ownersData) {
-        ownersData.forEach(owner => {
-          ownerNamesMap[owner.id] = owner.name || owner.full_name || owner.username || owner.email?.split('@')[0] || "Owner";
-        });
-      }
-
-      const finalTransactions = rentalsData.map(txn => ({
-        ...txn,
-        actual_owner_name: ownerNamesMap[txn.owner_id] || "Owner"
-      }));
-
-      setTransactions(finalTransactions);
+      console.error("Wallet fetch error:", error.message);
+      setFailed(true); // never show ₹0 when we simply don't know
+      return;
     }
-    
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchData();
+    setFailed(false);
+    setData({
+      balance: Number(balance.data) || 0,
+      rentals: rentals.data as unknown as Rental[], // items(title) is an object at runtime, though inferred as an array
+      ledger: ledger.data as LedgerRow[],
+      withdrawals: withdrawals.data as Withdrawal[],
+      owed: (dues.data as { remaining: number }[]).reduce((sum, d) => sum + d.remaining, 0),
+    });
   }, [user]);
 
-  const handleWithdraw = async () => {
-    if (!withdrawAmount || withdrawAmount <= 0) {
-      showToast({ message: "Please enter a valid amount", type: "error" });
-      return;
-    }
-    if (withdrawAmount > walletBalance) {
-      showToast({ message: "Insufficient wallet balance", type: "error" });
-      return;
-    }
-    setWithdrawLoading(true);
+  useEffect(() => {
+    if (!user) return;
+    const load = async () => {
+      await fetchData();
+      // Refund deposits whose 48 hours are over without waiting for the daily job, then show the result
+      await api("/api/wallet", { body: { action: "sync" } }).then(fetchData, () => {});
+    };
+    load();
+  }, [user, fetchData]);
+
+  const changed = () => {
+    void fetchData();
+    void refreshItems();
+  };
+
+  const quickAction = async (rental: Rental, body: object, done: string, message?: string) => {
+    setBusyId(rental.id);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      const newBalance = walletBalance - Number(withdrawAmount);
-      const { error } = await supabase.from("profiles").update({ wallet_balance: newBalance }).eq("id", user?.id);
-      if (error) throw error;
-      setWalletBalance(newBalance);
-      showToast({ message: `Successfully withdrew ₹${withdrawAmount} to your bank account!`, type: "success" });
-      setShowWithdraw(false);
-      setWithdrawAmount("");
+      await api(`/api/rentals/${rental.id}/actions`, { body });
+      if (message) await sendMessage(message, rental.owner_id === user!.id ? rental.renter_id : rental.owner_id).catch(() => {});
+      showToast({ message: done, type: "success" });
+      changed();
     } catch (err) {
-      showToast({ message: "Failed to process withdrawal.", type: "error" });
+      showToast({ message: errorMessage(err), type: "error" });
     } finally {
-      setWithdrawLoading(false);
+      setBusyId(null);
     }
   };
 
-  if (!user) return <div className="p-8 text-center text-[#004643] font-bold">Please login to view wallet.</div>;
+  const onAction = async (action: RentalAction, r: Rental) => {
+    if (MODAL_ACTIONS.includes(action)) return setModal({ action: action as ModalAction, rental: r });
+    const isOwner = r.owner_id === user!.id;
+    if (action === "proof") {
+      // Owner handover: the renter's OTP first, then the camera
+      if (isOwner && !r.otp_verified_at) setOtpRental(r);
+      else setCamera({ id: r.id, type: isOwner ? "before" : "after" });
+    } else if (action === "otp") {
+      const { data: code, error } = await supabase.rpc("jh_my_rental_otp", { p_rental: r.id });
+      if (error || !code) showToast({ message: "OTP isn't available for this rental.", type: "error" });
+      else setOtps((m) => ({ ...m, [r.id]: String(code) }));
+    } else if (action === "approve_ext") {
+      await quickAction(r, { action: "extend", step: "approve" }, "Approved. The renter can pay now.", `✅ You can keep ${rentalTitle(r)} for ${r.ext_days} more day(s). Please pay for them on your Wallet page.`);
+    } else if (action === "decline_ext") {
+      await quickAction(r, { action: "extend", step: "decline" }, "Declined.", `Sorry, I need ${rentalTitle(r)} back on the original date.`);
+    } else if (action === "condition_ok") {
+      await quickAction(r, { action: "condition", ok: true }, "Saved.");
+    }
+  };
 
-  const totalEarned = transactions.filter(e => e.owner_id === user.id && e.status === 'completed').reduce((sum, e) => sum + (Number(e.total_rent) || 0), 0);
-  const pendingInEscrow = transactions.filter(e => e.renter_id === user.id && (e.status === 'active' || e.status === 'pending')).reduce((sum, e) => sum + (Number(e.deposit) || 0), 0);
+  const payDues = async () => {
+    setPayingDues(true);
+    try {
+      const { remaining } = await api<{ remaining: number }>("/api/wallet", { body: { action: "pay_dues" } });
+      showToast(remaining ? { message: `₹${remaining} is still owed. Add money and try again.`, type: "info" } : { message: "Late fees paid. You can rent again.", type: "success" });
+      await fetchData();
+    } catch (err) {
+      showToast({ message: errorMessage(err), type: "error" });
+    } finally {
+      setPayingDues(false);
+    }
+  };
+
+  const mine = data?.rentals ?? [];
+  const earned = user ? mine.filter((r) => r.owner_id === user.id).reduce((sum, r) => sum + Math.max(0, moneyView(r, true, now).amount || 0), 0) : 0;
+  const held = user ? mine.filter((r) => r.renter_id === user.id && r.status === "active").reduce((sum, r) => sum + (r.deposit || 0), 0) : 0;
+  const pendingOut = data?.withdrawals.find((w) => w.status === "pending");
 
   return (
-    <div className="min-h-screen bg-[#F0EDE5] pb-16">
-      <header className="bg-white/60 border-b border-[#004643]/10 px-4 py-4 sticky top-0 z-10 backdrop-blur-md">
-        <div className="max-w-3xl mx-auto flex items-center gap-3">
-          <Link href="/" className="p-2 -ml-2 rounded-xl hover:bg-[#004643]/10 text-[#004643]/50 transition">
-            <ArrowLeft className="w-5 h-5" />
+    <div className="min-h-screen pb-28 md:pb-16">
+      <div className="sticky top-0 z-10 px-3 pt-3 sm:px-4">
+        <header className="surface-raised mx-auto flex max-w-3xl items-center gap-3 rounded-2xl px-3 py-2.5">
+          <Link href="/" className="icon-btn" aria-label="Back to marketplace">
+            <ArrowLeft className="h-5 w-5" />
           </Link>
-          <h1 className="text-lg font-black text-[#004643]">My Wallet</h1>
-        </div>
-      </header>
+          <h1 className="font-display text-lg font-bold tracking-tight text-foreground">My Wallet</h1>
+        </header>
+      </div>
 
-      <main className="max-w-3xl mx-auto px-4 py-6 space-y-6">
-        
-        {/* WALLET CARD */}
-        <div className="bg-[#004643] text-[#F0EDE5] rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-40 h-40 bg-white/5 rounded-bl-full pointer-events-none"></div>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 relative z-10">
-            <div>
-              <div className="flex items-center gap-2 text-emerald-300 font-bold text-sm mb-2">
-                <Wallet className="w-4 h-4" /> Main Wallet Balance
-              </div>
-              <h2 className="text-5xl font-black mb-1">₹{walletBalance.toLocaleString()}</h2>
-              <p className="text-xs text-white/50 font-medium">Available for withdrawals or renting items</p>
-            </div>
-            <div className="flex items-center gap-3">
-              <button onClick={() => setShowWithdraw(true)} className="flex flex-1 sm:flex-none items-center justify-center gap-2 py-3 px-5 bg-white/10 text-white border border-white/20 font-bold rounded-2xl hover:bg-white/20 transition-all">
-                <ArrowDownToLine className="w-4 h-4" /> Withdraw
-              </button>
-              <button onClick={() => setShowAddMoney(true)} className="flex flex-1 sm:flex-none items-center justify-center gap-2 py-3 px-5 bg-white text-[#004643] font-black rounded-2xl hover:bg-emerald-50 transition-all shadow-lg">
-                <PlusCircle className="w-4 h-4" /> Add Funds
-              </button>
-            </div>
+      <main id="main-content" className="mx-auto max-w-3xl space-y-6 px-4 py-6">
+        {authReady && !user ? (
+          <div className="surface p-8 text-center">
+            <p className="font-semibold text-muted-foreground">Please login to view wallet.</p>
+            <button onClick={() => setShowLoginModal(true)} className="btn-primary mt-4">Login</button>
           </div>
-        </div>
-
-        {/* STATS */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-white border border-[#004643]/10 rounded-3xl p-6 shadow-sm">
-            <div className="flex items-center gap-2 text-emerald-600 font-bold text-sm mb-2">
-              <TrendingUp className="w-4 h-4" /> Lifetime Earnings
-            </div>
-            <h2 className="text-3xl font-black text-[#004643]">₹{totalEarned.toLocaleString()}</h2>
-            <p className="text-xs text-[#004643]/40 font-medium">Earned from completed rentals</p>
+        ) : failed && !data ? (
+          <div role="alert" className="surface p-8 text-center">
+            <p className="font-semibold text-foreground">Couldn&apos;t load your wallet.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Your money is safe. Check your connection and try again.</p>
+            <button onClick={fetchData} className="btn-primary mt-4">Try again</button>
           </div>
-          <div className="bg-amber-50 border border-amber-200/50 rounded-3xl p-6 shadow-sm flex flex-col justify-center relative overflow-hidden">
-            <ShieldCheck className="absolute -right-4 -bottom-4 w-32 h-32 text-amber-500/10" />
-            <div className="flex items-center gap-2 text-amber-600 font-bold text-sm mb-2 relative z-10">
-              <ShieldCheck className="w-4 h-4" /> Locked in Escrow
-            </div>
-            <h2 className="text-3xl font-black text-amber-700 relative z-10">₹{pendingInEscrow.toLocaleString()}</h2>
-            <p className="text-xs text-amber-700/60 font-medium relative z-10">Security deposits for active rentals</p>
+        ) : !data || !user ? (
+          <div className="space-y-3" role="status" aria-live="polite">
+            <span className="sr-only">Loading...</span>
+            <div className="skeleton h-40 w-full" />
+            <div className="skeleton h-24 w-full" />
+            <div className="skeleton h-24 w-full" />
           </div>
-        </div>
-
-        {/* TRANSACTION HISTORY */}
-        <div>
-          <div className="flex items-center gap-2 mb-4 px-1 mt-8">
-            <History className="w-5 h-5 text-[#004643]" />
-            <h3 className="text-lg font-bold text-[#004643]">Transaction History</h3>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-[#004643]/10 overflow-hidden shadow-sm">
-            {loading ? (
-              <p className="p-8 text-center text-[#004643]/50 font-medium">Loading...</p>
-            ) : transactions.length === 0 ? (
-              <p className="p-8 text-center text-[#004643]/50 font-medium">No transactions yet.</p>
-            ) : (
-              <div className="divide-y divide-[#004643]/5">
-                {transactions.map((txn, idx) => {
-                  const isOwner = txn.owner_id === user.id;
-                  
-                  // 🔥 THE FIX IS HERE: Dynamic Amount Logic
-                  let amountToShow = 0;
-                  if (isOwner) {
-                    amountToShow = txn.total_rent; // Owner ko sirf rent milta hai
-                  } else {
-                    // Agar settled ho gaya hai toh Total se Deposit minus kardo
-                    amountToShow = txn.status === 'completed' 
-                      ? (txn.total_amount - (txn.deposit || 0)) 
-                      : txn.total_amount;
-                  }
-                  
-                  const itemName = txn.product_name || txn.items?.title || "Item #" + txn.product_id?.substring(0,4);
-                  const otherPartyName = isOwner ? (txn.renter_name || "User") : txn.actual_owner_name;
-                  
-                  return (
-                    <div key={idx} className="p-4 sm:p-5 flex items-center justify-between hover:bg-[#004643]/[0.02] transition">
-                      <div className="flex items-center gap-4">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isOwner ? 'bg-emerald-100' : 'bg-rose-100'}`}>
-                          {isOwner ? <TrendingUp className="w-5 h-5 text-emerald-600" /> : <ArrowUpRight className="w-5 h-5 text-rose-600" />}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-[#004643] text-sm truncate">
-                            {isOwner ? `Rented to ${otherPartyName}` : `Borrowed from ${otherPartyName}`}
-                          </p>
-                          <p className="text-xs text-[#004643]/50 font-medium mt-0.5 truncate">
-                            {itemName}
-                          </p>
-                          
-                          {/* 🔥 PROOF VIEW SECTION */}
-                          {(txn.before_image || txn.after_image) && (
-                            <div className="flex flex-wrap gap-2 mt-2">
-                              {txn.before_image && (
-                                <a href={txn.before_image} target="_blank" className="flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-emerald-100 px-2 py-1 rounded-md border border-emerald-200 hover:bg-emerald-200 transition">
-                                  <ShieldCheck className="w-3 h-3" /> PRE-PROOF <ExternalLink className="w-2.5 h-2.5" />
-                                </a>
-                              )}
-                              {txn.after_image && (
-                                <a href={txn.after_image} target="_blank" className="flex items-center gap-1 text-[10px] font-black text-blue-700 bg-blue-100 px-2 py-1 rounded-md border border-blue-200 hover:bg-blue-200 transition">
-                                  <CheckCircle2 className="w-3 h-3" /> POST-PROOF <ExternalLink className="w-2.5 h-2.5" />
-                                </a>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="text-right flex flex-col items-end shrink-0 ml-4">
-                        <p className={`font-black text-lg ${isOwner ? 'text-emerald-600' : 'text-rose-600'}`}>
-                          {isOwner ? `+₹${Number(amountToShow).toLocaleString()}` : `-₹${Number(amountToShow).toLocaleString()}`}
-                        </p>
-                        <span className={`text-[10px] font-bold uppercase tracking-wider ${txn.status === 'completed' ? 'text-emerald-500' : 'text-amber-500'}`}>
-                          {txn.status === 'completed' ? 'Settled' : 'In Escrow'}
-                        </span>
-
-                        {/* 🔥 ACTION BUTTONS */}
-                        {txn.status !== 'completed' && (
-                          <div className="mt-2">
-                            {((isOwner && !txn.before_image) || (!isOwner && !txn.after_image)) ? (
-                              <button 
-                                onClick={() => {
-                                  setSelectedRentalId(txn.id);
-                                  setProofType(isOwner ? "before" : "after");
-                                  setShowCamera(true);
-                                }}
-                                className="flex items-center gap-1 text-[10px] font-black text-[#F0EDE5] bg-[#004643] hover:bg-[#004643]/90 px-3 py-1.5 rounded-lg transition shadow-sm"
-                              >
-                                <Camera className="w-3.5 h-3.5" /> 
-                                {isOwner ? "Handover Proof" : "Return Proof"}
-                              </button>
-                            ) : (
-                               <div className="text-[10px] font-bold text-emerald-600 flex items-center gap-1 px-2 py-1 bg-emerald-50 rounded-lg">
-                                 <CheckCircle2 className="w-3 h-3" /> Proof Uploaded
-                               </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+        ) : (
+          <>
+            {data.owed > 0 && (
+              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-4">
+                <AlertTriangle className="h-5 w-5 shrink-0 text-destructive-text" aria-hidden />
+                <p className="min-w-0 flex-1 text-sm text-destructive-text">
+                  You owe <strong>₹{data.owed.toLocaleString()}</strong> in late fees. You can&apos;t rent or withdraw until it&apos;s paid.
+                </p>
+                <button onClick={data.balance >= 1 ? payDues : () => setShowAddMoney(true)} disabled={payingDues} className="btn-danger px-4 py-2 text-sm">
+                  {data.balance >= 1 ? "Pay from wallet" : "Add money"}
+                </button>
               </div>
             )}
-          </div>
-        </div>
+
+            <section className="surface relative overflow-hidden rounded-2xl border-primary/20 bg-secondary/60 p-6 sm:p-8">
+              <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+                <div>
+                  <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-secondary-foreground">
+                    <Wallet className="h-4 w-4" aria-hidden /> Main Wallet Balance
+                  </p>
+                  <p className="mb-1 font-display text-5xl font-bold tracking-tight text-foreground">₹{data.balance.toLocaleString()}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {pendingOut ? `₹${pendingOut.amount.toLocaleString()} withdrawal is being processed` : canWithdraw ? "Available for withdrawals or renting items" : "Available for renting items. Withdrawals open when online payments go live."}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  {canWithdraw && (
+                    <button onClick={() => setShowWithdraw(true)} disabled={!!pendingOut} className="btn-outline flex-1 rounded-xl px-5 py-3 sm:flex-none">
+                      <ArrowDownToLine className="h-4 w-4" aria-hidden /> Withdraw
+                    </button>
+                  )}
+                  <button onClick={() => setShowAddMoney(true)} className="btn-primary flex-1 rounded-xl px-5 py-3 sm:flex-none">
+                    <PlusCircle className="h-4 w-4" aria-hidden /> Add Funds
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="surface p-6">
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                  <TrendingUp className="h-4 w-4" aria-hidden /> Lifetime Earnings
+                </p>
+                <p className="font-display text-3xl font-bold text-foreground">₹{earned.toLocaleString()}</p>
+                <p className="text-xs text-muted-foreground">From lending your items</p>
+              </div>
+              <div className="surface border-primary/25 bg-primary/5 p-6">
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                  <ShieldCheck className="h-4 w-4" aria-hidden /> Deposits Held
+                </p>
+                <p className="font-display text-3xl font-bold text-primary">₹{held.toLocaleString()}</p>
+                <p className="text-xs text-muted-foreground">Your deposits on active rentals</p>
+              </div>
+            </div>
+
+            <section>
+              <div className="mb-4 flex gap-2" role="group" aria-label="Show">
+                {(["rentals", "history"] as const).map((t) => (
+                  <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} className={`${tab === t ? "btn-primary" : "btn-outline"} px-4 py-2 text-sm`}>
+                    {t === "rentals" ? "Rentals & offers" : <><History className="h-4 w-4" aria-hidden /> Money history</>}
+                  </button>
+                ))}
+              </div>
+
+              {tab === "rentals" ? (
+                mine.length === 0 ? (
+                  <p className="surface p-8 text-center text-muted-foreground">No rentals yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {mine.map((r) => {
+                      const isOwner = r.owner_id === user.id;
+                      return (
+                        <RentalCard
+                          key={r.id}
+                          rental={r}
+                          isOwner={isOwner}
+                          otherParty={isOwner ? party(r.renter_id, r.renter_name || "Student") : party(r.owner_id, "Owner")}
+                          now={now}
+                          otp={otps[r.id]}
+                          busy={busyId === r.id}
+                          onAction={onAction}
+                        />
+                      );
+                    })}
+                  </div>
+                )
+              ) : (
+                <div className="space-y-4">
+                  {data.withdrawals.length > 0 && (
+                    <ul className="surface divide-y divide-border" aria-label="Withdrawals">
+                      {data.withdrawals.map((w) => (
+                        <li key={w.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                          <span className="min-w-0">
+                            <span className="font-medium text-foreground">Withdrawal {w.status === "pending" ? "being processed" : w.status === "paid" ? "sent" : "rejected"}</span>
+                            {w.reference && <span className="block truncate text-xs text-muted-foreground">{w.status === "paid" ? "Reference: " : ""}{w.reference}</span>}
+                          </span>
+                          <span className="shrink-0 font-semibold tabular-nums text-foreground">₹{w.amount.toLocaleString()}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {data.ledger.length === 0 ? (
+                    <p className="surface p-8 text-center text-muted-foreground">No wallet activity yet.</p>
+                  ) : (
+                    <ul className="surface divide-y divide-border" aria-label="Wallet activity">
+                      {data.ledger.map((t) => (
+                        <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                          <span>
+                            <span className="font-medium text-foreground">{LEDGER_LABELS[t.kind] || t.kind}</span>
+                            <span className="block text-xs text-muted-foreground">{formatDue(t.created_at)} · balance ₹{Number(t.balance_after).toLocaleString()}</span>
+                          </span>
+                          <span className={`shrink-0 font-semibold tabular-nums ${t.amount >= 0 ? "text-primary" : "text-destructive-text"}`}>
+                            {t.amount >= 0 ? "+" : "−"}₹{Math.abs(Number(t.amount)).toLocaleString()}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </main>
 
-      {/* MODALS */}
       {showAddMoney && <AddMoneyModal onClose={() => setShowAddMoney(false)} onSuccess={fetchData} />}
-
-      {/* 🔥 LIVE CAMERA MODAL */}
-      {showCamera && selectedRentalId && (
-        <LiveCameraProof 
-          rentalId={selectedRentalId} 
-          type={proofType} 
+      {showWithdraw && data && <WithdrawModal balance={data.balance} onClose={() => setShowWithdraw(false)} onDone={fetchData} />}
+      {modal && user && (
+        <RentalActionModal action={modal.action} rental={modal.rental} isOwner={modal.rental.owner_id === user.id} now={now} onClose={() => setModal(null)} onDone={changed} />
+      )}
+      {otpRental && (
+        <HandoverOtpModal
+          rentalId={otpRental.id}
+          itemName={rentalTitle(otpRental)}
+          renterName={party(otpRental.renter_id, otpRental.renter_name || "Student")}
           onClose={() => {
-            setShowCamera(false);
-            setSelectedRentalId("");
-          }} 
-          onSuccess={(url) => {
-            showToast({ message: "Proof Saved! Item is now available & Deposit refunded.", type: "success" });
-            fetchData(); 
-            // Force refresh to sync global states if needed
-            setTimeout(() => {
-                window.location.reload(); 
-            }, 1000);
-          }} 
+            setOtpRental(null);
+            void fetchData();
+          }}
+          onVerified={() => {
+            setCamera({ id: otpRental.id, type: "before" });
+            setOtpRental(null);
+            void fetchData();
+          }}
         />
       )}
-
-      {showWithdraw && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={(e) => e.target === e.currentTarget && !withdrawLoading && setShowWithdraw(false)}>
-          <div className="bg-[#F0EDE5] rounded-3xl shadow-2xl w-full max-w-sm relative overflow-hidden" style={{ animation: "slideUp 0.2s ease-out" }}>
-            <div className="flex items-center justify-between px-6 py-5 border-b border-[#004643]/10 bg-white/50">
-              <div className="flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-[#004643]" />
-                <h2 className="text-lg font-black text-[#004643]">Withdraw</h2>
-              </div>
-              {!withdrawLoading && <button onClick={() => setShowWithdraw(false)} className="p-2 rounded-xl text-[#004643]/40 hover:bg-[#004643]/10 transition"><X className="w-5 h-5" /></button>}
-            </div>
-            <div className="p-6 space-y-6">
-              <div className="bg-[#004643]/5 rounded-xl p-4 flex justify-between items-center border border-[#004643]/10">
-                <span className="text-xs font-bold text-[#004643]/60">Balance:</span>
-                <span className="text-lg font-black text-[#004643]">₹{walletBalance.toLocaleString()}</span>
-              </div>
-              <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-black text-[#004643]/40">₹</span>
-                <input type="number" value={withdrawAmount} onChange={(e) => setWithdrawAmount(Number(e.target.value) || "")} placeholder="0" className="w-full pl-10 pr-4 py-4 rounded-2xl border border-[#004643]/20 text-[#004643] font-black text-3xl focus:ring-2 focus:ring-[#004643]/40 outline-none transition" />
-              </div>
-              <button onClick={handleWithdraw} disabled={!withdrawAmount || withdrawAmount > walletBalance || withdrawLoading} className="w-full py-4 bg-[#004643] text-[#F0EDE5] font-bold rounded-2xl disabled:opacity-50 transition shadow-lg flex items-center justify-center gap-2">
-                {withdrawLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Confirm Withdrawal"}
-              </button>
-            </div>
-          </div>
-        </div>
+      {camera && (
+        <LiveCameraProof
+          rentalId={camera.id}
+          type={camera.type}
+          onClose={() => setCamera(null)}
+          onSuccess={() => {
+            showToast({
+              message: camera.type === "before" ? "Handover photo saved. The rent is now in your wallet." : "Return photo saved. Your deposit comes back when the owner confirms, or in 48 hours.",
+              type: "success",
+            });
+            changed();
+          }}
+        />
       )}
     </div>
   );
