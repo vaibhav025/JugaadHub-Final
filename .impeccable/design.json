@@ -1,0 +1,538 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-19T05:39:53.262Z",
+  "title": "Design System: JugaadHub",
+  "extensions": {
+    "colorMeta": {
+      "notebook-paper": {
+        "role": "neutral",
+        "displayName": "Notebook Paper",
+        "canonical": "oklch(0.9711 0.0074 80.7211)",
+        "tonalRamp": [
+          "oklch(0.15 0.0074 80.7211)",
+          "oklch(0.27 0.0074 80.7211)",
+          "oklch(0.39 0.0074 80.7211)",
+          "oklch(0.51 0.0074 80.7211)",
+          "oklch(0.63 0.0074 80.7211)",
+          "oklch(0.75 0.0074 80.7211)",
+          "oklch(0.86 0.0074 80.7211)",
+          "oklch(0.95 0.0074 80.7211)"
+        ]
+      },
+      "bark-ink": {
+        "role": "neutral",
+        "displayName": "Bark Ink",
+        "canonical": "oklch(0.3 0.0358 30.2042)",
+        "tonalRamp": [
+          "oklch(0.15 0.0358 30.2042)",
+          "oklch(0.27 0.0358 30.2042)",
+          "oklch(0.39 0.0358 30.2042)",
+          "oklch(0.51 0.0358 30.2042)",
+          "oklch(0.63 0.0358 30.2042)",
+          "oklch(0.75 0.0358 30.2042)",
+          "oklch(0.86 0.0358 30.2042)",
+          "oklch(0.95 0.0358 30.2042)"
+        ]
+      },
+      "canopy-green": {
+        "role": "primary",
+        "displayName": "Canopy Green",
+        "canonical": "oklch(0.5234 0.1347 144.1672)",
+        "tonalRamp": [
+          "oklch(0.15 0.1347 144.1672)",
+          "oklch(0.27 0.1347 144.1672)",
+          "oklch(0.39 0.1347 144.1672)",
+          "oklch(0.51 0.1347 144.1672)",
+          "oklch(0.63 0.1347 144.1672)",
+          "oklch(0.75 0.1347 144.1672)",
+          "oklch(0.86 0.1347 144.1672)",
+          "oklch(0.95 0.1347 144.1672)"
+        ]
+      },
+      "canopy-green-foreground": {
+        "role": "primary",
+        "displayName": "Canopy Green Foreground",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "sprout-wash": {
+        "role": "secondary",
+        "displayName": "Sprout Wash",
+        "canonical": "oklch(0.9571 0.021 147.636)",
+        "tonalRamp": [
+          "oklch(0.15 0.021 147.636)",
+          "oklch(0.27 0.021 147.636)",
+          "oklch(0.39 0.021 147.636)",
+          "oklch(0.51 0.021 147.636)",
+          "oklch(0.63 0.021 147.636)",
+          "oklch(0.75 0.021 147.636)",
+          "oklch(0.86 0.021 147.636)",
+          "oklch(0.95 0.021 147.636)"
+        ]
+      },
+      "moss-ink": {
+        "role": "secondary",
+        "displayName": "Moss Ink",
+        "canonical": "oklch(0.4254 0.1159 144.3078)",
+        "tonalRamp": [
+          "oklch(0.15 0.1159 144.3078)",
+          "oklch(0.27 0.1159 144.3078)",
+          "oklch(0.39 0.1159 144.3078)",
+          "oklch(0.51 0.1159 144.3078)",
+          "oklch(0.63 0.1159 144.3078)",
+          "oklch(0.75 0.1159 144.3078)",
+          "oklch(0.86 0.1159 144.3078)",
+          "oklch(0.95 0.1159 144.3078)"
+        ]
+      },
+      "oat-well": {
+        "role": "neutral",
+        "displayName": "Oat Well",
+        "canonical": "oklch(0.937 0.0142 74.4218)",
+        "tonalRamp": [
+          "oklch(0.15 0.0142 74.4218)",
+          "oklch(0.27 0.0142 74.4218)",
+          "oklch(0.39 0.0142 74.4218)",
+          "oklch(0.51 0.0142 74.4218)",
+          "oklch(0.63 0.0142 74.4218)",
+          "oklch(0.75 0.0142 74.4218)",
+          "oklch(0.86 0.0142 74.4218)",
+          "oklch(0.95 0.0142 74.4218)"
+        ]
+      },
+      "clay-muted": {
+        "role": "neutral",
+        "displayName": "Clay Muted",
+        "canonical": "oklch(0.4495 0.0486 39.211)",
+        "tonalRamp": [
+          "oklch(0.15 0.0486 39.211)",
+          "oklch(0.27 0.0486 39.211)",
+          "oklch(0.39 0.0486 39.211)",
+          "oklch(0.51 0.0486 39.211)",
+          "oklch(0.63 0.0486 39.211)",
+          "oklch(0.75 0.0486 39.211)",
+          "oklch(0.86 0.0486 39.211)",
+          "oklch(0.95 0.0486 39.211)"
+        ]
+      },
+      "meadow-tint": {
+        "role": "secondary",
+        "displayName": "Meadow Tint",
+        "canonical": "oklch(0.8952 0.0504 146.0366)",
+        "tonalRamp": [
+          "oklch(0.15 0.0504 146.0366)",
+          "oklch(0.27 0.0504 146.0366)",
+          "oklch(0.39 0.0504 146.0366)",
+          "oklch(0.51 0.0504 146.0366)",
+          "oklch(0.63 0.0504 146.0366)",
+          "oklch(0.75 0.0504 146.0366)",
+          "oklch(0.86 0.0504 146.0366)",
+          "oklch(0.95 0.0504 146.0366)"
+        ]
+      },
+      "sandstone-line": {
+        "role": "neutral",
+        "displayName": "Sandstone Line",
+        "canonical": "oklch(0.8805 0.0208 74.6428)",
+        "tonalRamp": [
+          "oklch(0.15 0.0208 74.6428)",
+          "oklch(0.27 0.0208 74.6428)",
+          "oklch(0.39 0.0208 74.6428)",
+          "oklch(0.51 0.0208 74.6428)",
+          "oklch(0.63 0.0208 74.6428)",
+          "oklch(0.75 0.0208 74.6428)",
+          "oklch(0.86 0.0208 74.6428)",
+          "oklch(0.95 0.0208 74.6428)"
+        ]
+      },
+      "brick-alert": {
+        "role": "tertiary",
+        "displayName": "Brick Alert",
+        "canonical": "oklch(0.5386 0.1937 26.7249)",
+        "tonalRamp": [
+          "oklch(0.15 0.1937 26.7249)",
+          "oklch(0.27 0.1937 26.7249)",
+          "oklch(0.39 0.1937 26.7249)",
+          "oklch(0.51 0.1937 26.7249)",
+          "oklch(0.63 0.1937 26.7249)",
+          "oklch(0.75 0.1937 26.7249)",
+          "oklch(0.86 0.1937 26.7249)",
+          "oklch(0.95 0.1937 26.7249)"
+        ]
+      },
+      "ochre-signal": {
+        "role": "tertiary",
+        "displayName": "Ochre Signal",
+        "canonical": "oklch(0.7686 0.1286 74)",
+        "tonalRamp": [
+          "oklch(0.15 0.1286 74)",
+          "oklch(0.27 0.1286 74)",
+          "oklch(0.39 0.1286 74)",
+          "oklch(0.51 0.1286 74)",
+          "oklch(0.63 0.1286 74)",
+          "oklch(0.75 0.1286 74)",
+          "oklch(0.86 0.1286 74)",
+          "oklch(0.95 0.1286 74)"
+        ]
+      },
+      "ochre-ink": {
+        "role": "tertiary",
+        "displayName": "Ochre Ink",
+        "canonical": "oklch(0.452 0.089 55)",
+        "tonalRamp": [
+          "oklch(0.15 0.089 55)",
+          "oklch(0.27 0.089 55)",
+          "oklch(0.39 0.089 55)",
+          "oklch(0.51 0.089 55)",
+          "oklch(0.63 0.089 55)",
+          "oklch(0.75 0.089 55)",
+          "oklch(0.86 0.089 55)",
+          "oklch(0.95 0.089 55)"
+        ]
+      },
+      "forest-night": {
+        "role": "neutral",
+        "displayName": "Forest Night (dark bg)",
+        "canonical": "oklch(0.2683 0.0279 150.7681)",
+        "tonalRamp": [
+          "oklch(0.15 0.0279 150.7681)",
+          "oklch(0.27 0.0279 150.7681)",
+          "oklch(0.39 0.0279 150.7681)",
+          "oklch(0.51 0.0279 150.7681)",
+          "oklch(0.63 0.0279 150.7681)",
+          "oklch(0.75 0.0279 150.7681)",
+          "oklch(0.86 0.0279 150.7681)",
+          "oklch(0.95 0.0279 150.7681)"
+        ]
+      },
+      "forest-card": {
+        "role": "neutral",
+        "displayName": "Forest Card (dark card)",
+        "canonical": "oklch(0.3327 0.0271 146.9867)",
+        "tonalRamp": [
+          "oklch(0.15 0.0271 146.9867)",
+          "oklch(0.27 0.0271 146.9867)",
+          "oklch(0.39 0.0271 146.9867)",
+          "oklch(0.51 0.0271 146.9867)",
+          "oklch(0.63 0.0271 146.9867)",
+          "oklch(0.75 0.0271 146.9867)",
+          "oklch(0.86 0.0271 146.9867)",
+          "oklch(0.95 0.0271 146.9867)"
+        ]
+      },
+      "linen-ink": {
+        "role": "neutral",
+        "displayName": "Linen Ink (dark text)",
+        "canonical": "oklch(0.9423 0.0097 72.6595)",
+        "tonalRamp": [
+          "oklch(0.15 0.0097 72.6595)",
+          "oklch(0.27 0.0097 72.6595)",
+          "oklch(0.39 0.0097 72.6595)",
+          "oklch(0.51 0.0097 72.6595)",
+          "oklch(0.63 0.0097 72.6595)",
+          "oklch(0.75 0.0097 72.6595)",
+          "oklch(0.86 0.0097 72.6595)",
+          "oklch(0.95 0.0097 72.6595)"
+        ]
+      },
+      "night-canopy": {
+        "role": "primary",
+        "displayName": "Night Canopy (dark primary)",
+        "canonical": "oklch(0.6731 0.1624 144.2083)",
+        "tonalRamp": [
+          "oklch(0.15 0.1624 144.2083)",
+          "oklch(0.27 0.1624 144.2083)",
+          "oklch(0.39 0.1624 144.2083)",
+          "oklch(0.51 0.1624 144.2083)",
+          "oklch(0.63 0.1624 144.2083)",
+          "oklch(0.75 0.1624 144.2083)",
+          "oklch(0.86 0.1624 144.2083)",
+          "oklch(0.95 0.1624 144.2083)"
+        ]
+      },
+      "night-leaf-text": {
+        "role": "primary",
+        "displayName": "Night Leaf Text (dark primary text)",
+        "canonical": "oklch(0.766 0.1179 145.295)",
+        "tonalRamp": [
+          "oklch(0.15 0.1179 145.295)",
+          "oklch(0.27 0.1179 145.295)",
+          "oklch(0.39 0.1179 145.295)",
+          "oklch(0.51 0.1179 145.295)",
+          "oklch(0.63 0.1179 145.295)",
+          "oklch(0.75 0.1179 145.295)",
+          "oklch(0.86 0.1179 145.295)",
+          "oklch(0.95 0.1179 145.295)"
+        ]
+      },
+      "night-line": {
+        "role": "neutral",
+        "displayName": "Night Line (dark border)",
+        "canonical": "oklch(0.3942 0.0265 142.9926)",
+        "tonalRamp": [
+          "oklch(0.15 0.0265 142.9926)",
+          "oklch(0.27 0.0265 142.9926)",
+          "oklch(0.39 0.0265 142.9926)",
+          "oklch(0.51 0.0265 142.9926)",
+          "oklch(0.63 0.0265 142.9926)",
+          "oklch(0.75 0.0265 142.9926)",
+          "oklch(0.86 0.0265 142.9926)",
+          "oklch(0.95 0.0265 142.9926)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero headline only; Merriweather Black."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Modal titles and the wordmark, in serif."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Listing titles on cards, clamped to 2 lines."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "UI copy, inputs, buttons."
+      },
+      "lede": {
+        "displayName": "Lede",
+        "purpose": "Hero supporting paragraph."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase form and section labels."
+      },
+      "label-sm": {
+        "displayName": "Label small",
+        "purpose": "11px card meta, chips, dock labels, units. The size floor."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "OTP digits and verification codes only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "hairline",
+        "value": "0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10)",
+        "purpose": "Cards and primary buttons at rest."
+      },
+      {
+        "name": "hover-lift",
+        "value": "0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 4px 6px -1px hsl(0 0% 0% / 0.10)",
+        "purpose": "Interactive cards on hover (with a -2px translate)."
+      },
+      {
+        "name": "floating",
+        "value": "0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10)",
+        "purpose": "Navbar, dock, modals, menus, toasts."
+      },
+      {
+        "name": "input",
+        "value": "0 1px 3px 0px hsl(0 0% 0% / 0.05)",
+        "purpose": "Resting inputs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Modal slide-up (250ms), scale-in (300ms)."
+      },
+      {
+        "name": "spring",
+        "value": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+        "purpose": "Bottom-dock tab activation."
+      },
+      {
+        "name": "duration-control",
+        "value": "200ms",
+        "purpose": "Buttons, inputs, icon buttons."
+      },
+      {
+        "name": "duration-surface",
+        "value": "300ms",
+        "purpose": "Card hover lift."
+      },
+      {
+        "name": "drift",
+        "value": "26s / 34s ease-in-out infinite",
+        "purpose": "AppBackground washes."
+      },
+      {
+        "name": "shake",
+        "value": "0.4s ease-in-out",
+        "purpose": "Wrong OTP feedback."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action: Rent Now, Pay, Confirm.",
+      "html": "<button class=\"ds-btn-primary\">Rent Now <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 7h10v10\"/><path d=\"M7 17 17 7\"/></svg></button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border:none;border-radius:var(--radius,8px);background:oklch(var(--primary));color:oklch(var(--primary-foreground));font:600 14px/1.25 Montserrat,ui-sans-serif,system-ui,sans-serif;cursor:pointer;transition:all .2s;box-shadow:var(--shadow-sm)}.ds-btn-primary:active{transform:scale(.98)}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 2px oklch(var(--background)),0 0 0 4px oklch(var(--ring))}.ds-btn-primary:hover{background:oklch(var(--primary) / .9)}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Supportive action on green-tinted ground.",
+      "html": "<button class=\"ds-btn-secondary\">View details</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border:none;border-radius:var(--radius,8px);background:oklch(var(--secondary));color:oklch(var(--secondary-foreground));font:600 14px/1.25 Montserrat,ui-sans-serif,system-ui,sans-serif;cursor:pointer;transition:all .2s;}.ds-btn-secondary:active{transform:scale(.98)}.ds-btn-secondary:focus-visible{outline:none;box-shadow:0 0 0 2px oklch(var(--background)),0 0 0 4px oklch(var(--ring))}.ds-btn-secondary:hover{background:oklch(var(--accent))}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Neutral alternative: Login to Rent, List Your Gear.",
+      "html": "<button class=\"ds-btn-outline\">List Your Gear</button>",
+      "css": ".ds-btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border:none;border-radius:var(--radius,8px);background:oklch(var(--background));color:oklch(var(--foreground));font:600 14px/1.25 Montserrat,ui-sans-serif,system-ui,sans-serif;cursor:pointer;transition:all .2s;border:1px solid oklch(var(--input))}.ds-btn-outline:active{transform:scale(.98)}.ds-btn-outline:focus-visible{outline:none;box-shadow:0 0 0 2px oklch(var(--background)),0 0 0 4px oklch(var(--ring))}.ds-btn-outline:hover{border-color:oklch(var(--primary) / .4);background:oklch(var(--secondary));color:oklch(var(--secondary-foreground))}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive actions.",
+      "html": "<button class=\"ds-btn-danger\">Remove listing</button>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border:none;border-radius:var(--radius,8px);background:oklch(var(--destructive));color:oklch(var(--destructive-foreground));font:600 14px/1.25 Montserrat,ui-sans-serif,system-ui,sans-serif;cursor:pointer;transition:all .2s;}.ds-btn-danger:active{transform:scale(.98)}.ds-btn-danger:focus-visible{outline:none;box-shadow:0 0 0 2px oklch(var(--background)),0 0 0 4px oklch(var(--ring))}.ds-btn-danger:hover{background:oklch(var(--destructive) / .9)}"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Text input with uppercase label.",
+      "html": "<label class=\"ds-label\" for=\"ds-in\">Daily rent</label><input id=\"ds-in\" class=\"ds-input\" placeholder=\"₹ per day\">",
+      "css": ".ds-label{display:block;margin-bottom:6px;font:600 12px/1 Montserrat,ui-sans-serif,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:oklch(var(--muted-foreground))}.ds-input{width:100%;padding:10px 14px;border:1px solid oklch(var(--input));border-radius:var(--radius,8px);background:oklch(var(--background));color:oklch(var(--foreground));font:400 14px/1.5 Montserrat,ui-sans-serif,system-ui,sans-serif;box-shadow:var(--shadow-xs);transition:border-color .2s,box-shadow .2s}.ds-input::placeholder{color:oklch(var(--muted-foreground) / .7)}.ds-input:focus{outline:none;border-color:oklch(var(--ring));box-shadow:0 0 0 2px oklch(var(--ring) / .25)}.ds-input[aria-invalid=true]{border-color:oklch(var(--destructive));box-shadow:0 0 0 2px oklch(var(--destructive) / .2)}"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Availability badge on product cards.",
+      "html": "<span class=\"ds-chip ds-chip-ok\"><span class=\"ds-dot\"></span>Available</span> <span class=\"ds-chip ds-chip-warn\">Rented</span> <span class=\"ds-chip ds-chip-bad\">Overdue</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid;border-radius:9999px;font:600 11px/1 Montserrat,ui-sans-serif,system-ui,sans-serif}.ds-chip-ok{background:oklch(var(--secondary));color:oklch(var(--secondary-foreground));border-color:oklch(var(--primary) / .25)}.ds-chip-warn{background:oklch(var(--warning) / .15);color:oklch(var(--warning-foreground));border-color:oklch(var(--warning) / .4)}.ds-chip-bad{background:oklch(var(--destructive) / .1);color:oklch(var(--destructive-text));border-color:oklch(var(--destructive) / .3)}.ds-dot{width:6px;height:6px;border-radius:9999px;background:oklch(var(--primary))}"
+    },
+    {
+      "name": "Product Card",
+      "kind": "card",
+      "refersTo": "card-product",
+      "description": "Fixed-width listing card with price tag and deposit strip.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-img\"><span class=\"ds-price\"><b>₹250</b><small>/day</small></span></div><div class=\"ds-card-body\"><span class=\"ds-eyebrow\">Cameras</span><h3 class=\"ds-card-title\">Canon EOS 1500D with 18–55mm kit lens</h3><p class=\"ds-owner\">by <b>Aarav</b></p><div class=\"ds-deposit\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12 2 2 4-4\"/></svg><span><b>Deposit held until return</b> · ₹2,000 refundable</span></div></div></article>",
+      "css": ".ds-card{width:17rem;overflow:hidden;border:1px solid oklch(var(--border));border-radius:calc(var(--radius,8px) + 8px);background:oklch(var(--card));color:oklch(var(--card-foreground));box-shadow:var(--shadow-sm);transition:all .3s ease-out;font-family:Montserrat,ui-sans-serif,system-ui,sans-serif}.ds-card:hover{transform:translateY(-2px);border-color:oklch(var(--primary) / .35);box-shadow:var(--shadow-lg)}.ds-card-img{position:relative;height:176px;background:oklch(var(--muted))}.ds-price{position:absolute;left:10px;bottom:10px;padding:6px 10px;border:1px solid oklch(var(--border));border-radius:var(--radius,8px);background:oklch(var(--background) / .95)}.ds-price b{font-size:18px}.ds-price small{font-size:11px;color:oklch(var(--muted-foreground))}.ds-card-body{display:flex;flex-direction:column;gap:10px;padding:16px}.ds-eyebrow{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:oklch(var(--primary))}.ds-card-title{margin:0;font-size:15px;font-weight:600;line-height:1.375}.ds-owner{margin:0;font-size:12px;color:oklch(var(--muted-foreground))}.ds-owner b{color:oklch(var(--foreground));font-weight:500}.ds-deposit{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid oklch(var(--primary) / .15);border-radius:var(--radius,8px);background:oklch(var(--secondary));color:oklch(var(--secondary-foreground));font-size:11px;line-height:1.25}.ds-deposit svg{color:oklch(var(--primary));flex-shrink:0}"
+    },
+    {
+      "name": "Floating Navbar",
+      "kind": "nav",
+      "refersTo": "nav-floating",
+      "description": "Sticky inset raised panel with serif wordmark.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-wordmark\">Jugaad<span>Hub</span></span><input class=\"ds-nav-search\" placeholder=\"Search gear\" aria-label=\"Search gear\"><button class=\"ds-icon-btn\" aria-label=\"Chat\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/></svg></button></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:12px;padding:10px 16px;border:1px solid oklch(var(--border));border-radius:calc(var(--radius,8px) + 8px);background:oklch(var(--popover) / .95);box-shadow:var(--shadow-xl);backdrop-filter:blur(4px)}.ds-wordmark{font:700 18px/1 Merriweather,Georgia,serif;letter-spacing:-.025em;color:oklch(var(--foreground))}.ds-wordmark span{color:oklch(var(--primary))}.ds-nav-search{flex:1;padding:8px 14px;border:1px solid oklch(var(--input));border-radius:var(--radius,8px);background:oklch(var(--background));font:400 14px Montserrat,ui-sans-serif,system-ui,sans-serif;color:oklch(var(--foreground))}.ds-nav-search:focus{outline:none;border-color:oklch(var(--ring));box-shadow:0 0 0 2px oklch(var(--ring) / .25)}.ds-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:none;border-radius:var(--radius,8px);background:transparent;color:oklch(var(--muted-foreground));cursor:pointer;transition:all .2s}.ds-icon-btn:hover{background:oklch(var(--muted));color:oklch(var(--foreground))}.ds-icon-btn:focus-visible{outline:none;box-shadow:0 0 0 2px oklch(var(--ring))}"
+    },
+    {
+      "name": "Escrow Timeline",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Four-step rental progress with animated green track.",
+      "html": "<ol class=\"ds-tl\"><li class=\"ds-tl-track\" aria-hidden=\"true\"><div class=\"ds-tl-fill\"></div></li><li class=\"done\"><span>✓</span>Handover</li><li class=\"cur\"><span>●</span>Deposit Held</li><li><span>○</span>Returned</li><li><span>○</span>Funds Released</li></ol>",
+      "css": ".ds-tl{position:relative;display:grid;grid-template-columns:repeat(4,1fr);margin:0;padding:20px 16px;list-style:none;border:1px solid oklch(var(--border));border-radius:calc(var(--radius,8px) + 4px);background:oklch(var(--card));font:600 12px/1.2 Montserrat,ui-sans-serif,system-ui,sans-serif;color:oklch(var(--muted-foreground))}.ds-tl .ds-tl-track{position:absolute;left:12.5%;right:12.5%;top:39px;height:4px;border-radius:9999px;background:oklch(var(--border))}.ds-tl-fill{width:33%;height:100%;border-radius:9999px;background:oklch(var(--primary));transition:width .7s ease-out}.ds-tl li:not(.ds-tl-track){position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}.ds-tl li span{z-index:1;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid oklch(var(--border));border-radius:9999px;background:oklch(var(--muted))}.ds-tl li.done{color:oklch(var(--primary))}.ds-tl li.done span{background:oklch(var(--primary));border-color:oklch(var(--primary));color:oklch(var(--primary-foreground))}.ds-tl li.cur{color:oklch(var(--foreground))}.ds-tl li.cur span{background:oklch(var(--background));border-color:oklch(var(--primary));color:oklch(var(--primary));box-shadow:0 0 0 4px oklch(var(--primary) / .15)}"
+    },
+    {
+      "name": "OTP Input",
+      "kind": "custom",
+      "refersTo": "input-field",
+      "description": "Recessed mono digit boxes for the handover OTP.",
+      "html": "<div class=\"ds-otp\"><span>4</span><span>8</span><span>1</span><span>7</span></div>",
+      "css": ".ds-otp{display:flex;gap:10px}.ds-otp span{display:flex;align-items:center;justify-content:center;width:56px;height:64px;border:1px solid oklch(var(--border) / .7);border-radius:calc(var(--radius,8px) + 4px);background:oklch(var(--muted));font:700 36px/1 'Source Code Pro',ui-monospace,monospace;color:oklch(var(--foreground))}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Campus Commons",
+    "overview": "JugaadHub works like a shared green on campus, where students lend cameras, lab kits and textbooks to each other and get them back. The surface is warm notebook paper. Canopy green marks every action that moves trust or money forward. Bark-brown ink keeps the text warm instead of clinical. Display headings are set in Merriweather, which makes the product feel neighbourly and slightly bookish. Everything else is Montserrat, a clear workhorse.\n\nDensity is moderate. Listings sit in horizontal rails of fixed-width cards, not in a dense classified grid. Each card shows a status, a price, an owner and a deposit promise, and nothing more. Behind every page, two very soft green washes drift slowly. They add life without drawing attention. Trust shows up in concrete UI, never as decoration: the deposit-held strip on each card, the four-step escrow timeline, the OTP boxes set in mono.\n\nThe system rejects two looks outright. The first is OLX-style classified clutter: dense, noisy grids with loud badges everywhere. The second is fintech neon and glass: dark glassmorphism, neon gradients, crypto-dashboard sheen. Money flows through this app, but the app should feel like a friend's locker, not a trading terminal.",
+    "keyCharacteristics": [
+      "Warm paper neutrals (hue ~75–80) paired with one green hue family (~144–147) for every semantic accent.",
+      "Serif display headings and sans-serif UI text. Mono is reserved for codes.",
+      "Quiet lift: flat at rest, hairline shadows, a 2px rise on hover.",
+      "Floating chrome: the navbar and the mobile dock are rounded panels inset from the viewport edge.",
+      "Full light and dark parity. Dark mode is forest night, not black."
+    ],
+    "rules": [
+      {
+        "name": "The Token-Only Rule",
+        "body": "Components never use hex, rgb or raw Tailwind palette colours (`slate-`, `emerald-`, …). Every colour comes from a semantic token, as `oklch(var(--x) / α)`. Recharts gets resolved colours from `useThemeColors()`.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Green Rule",
+        "body": "All positive and brand signals share hue ~144. Express emphasis with lightness and alpha (`bg-primary/10`, `border-primary/25`), never with a second accent hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Serif-Speaks Rule",
+        "body": "Serif is reserved for the product's voice: display, section and modal headlines, and the wordmark. Data, prices and controls are never set in serif.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Money Rule",
+        "body": "Prices, counts and amounts use `tabular-nums`, so figures line up and don't jitter as they change.",
+        "section": "typography"
+      },
+      {
+        "name": "The Lift-On-Intent Rule",
+        "body": "Shadows grow only in response to hover or to a layer floating over content. Never stack a heavy shadow on a resting element.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** pull every colour from the semantic tokens, and use alpha modifiers (`/10`, `/25`, `/35`) for tints.",
+      "**Do** set prices as bold sans figures with a muted \"/day\" unit. Show the deposit promise wherever money is shown.",
+      "**Do** use the component classes (`surface`, `surface-raised`, `surface-muted`, `btn-*`, `input-field`, `label`, `chip`, `icon-btn`) before writing new utility stacks.",
+      "**Do** check both light and dark mode, and use Night Leaf Text for green text on dark backgrounds.",
+      "**Do** keep motion short (200–300ms) with the `cubic-bezier(0.22, 1, 0.36, 1)` ease-out. Honour `prefers-reduced-motion`, which the global stylesheet already flattens."
+    ],
+    "donts": [
+      "**Don't** drift toward OLX-style classified clutter: dense grids, loud stacked badges, competing callouts on one card.",
+      "**Don't** drift toward fintech neon or glass: dark glassmorphism, neon gradients, glowing crypto-dashboard sheen.",
+      "**Don't** hardcode hex/rgb or use raw Tailwind palette colours (`slate-`, `emerald-`, `gray-`) in components.",
+      "**Don't** introduce a second accent hue. Ochre and brick are for state only, never decoration.",
+      "**Don't** set a page-level opaque background over `AppBackground`.",
+      "**Don't** use serif for data, prices or controls, and don't use mono outside codes and OTPs.",
+      "**Don't** put a kicker or eyebrow chip above a headline. The headline carries itself.",
+      "**Don't** show a rating, a count or a \"trending\" label that isn't backed by real data. Show \"New listing\" or nothing.",
+      "**Don't** use `window.confirm`, or a disabled button as a status label."
+    ]
+  }
+}

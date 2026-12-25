@@ -2,23 +2,20 @@
 
 Campus-first peer-to-peer rental marketplace for students to list, discover, rent, and safely return gear inside a trusted college community.
 
-JugaadHub is built around a simple idea: students should not have to buy expensive items for short-term needs. Instead, they can borrow from verified peers, while lenders stay protected through escrow, OTP handover, chat, KYC, and photo-proof based returns.
+JugaadHub is built around a simple idea: students should not have to buy expensive items for short-term needs. Instead, they can borrow from other students, while lenders stay protected by a deposit held until the return, a handover code, chat and photo proof.
 
 ## Highlights
 
-- Campus-only access using `@std.ggsipu.ac.in` email authentication
-- Browse and search listings across categories like videography, lab gear, electronics, books, tools, and music
-- List items with images, pricing, deposit amount, and maximum rental duration
-- Checkout flow with wallet payments or Razorpay
-- Built-in price negotiation before payment
-- Escrow-style deposit locking during active rentals
-- Handover OTP generation for safer in-person exchange
-- In-app messaging between renter and owner
-- DigiLocker-style KYC verification flow for trusted users
-- Before/after live camera proof uploads to reduce damage disputes
-- Wallet balance, withdrawal simulation, and rental history
-- Admin dashboard with platform metrics and rental activity trends
-- Login alert API that stores login metadata and can send Telegram notifications
+- Campus-only access with `@std.ggsipu.ac.in` accounts
+- Listings with photo, daily rent, deposit, item value and maximum rental length
+- Checkout from the wallet or with Razorpay, with optional price negotiation
+- Rent and deposit held until the handover; full refund if either side cancels before it
+- Handover with a 4-digit code and live camera photos
+- Late fees, extra-day requests, and a "Report a problem" flow settled by an admin
+- Wallet with history and withdrawals to UPI (sent by an admin)
+- Chat between renter and owner, with phone numbers and UPI IDs hidden
+- Jugaad AI assistant that switches between Groq, Gemini and OpenRouter, and still answers when all are down
+- Admin dashboard: disputes, withdrawals, reported listings, privacy requests and statistics
 
 ## Problem It Solves
 
@@ -26,17 +23,16 @@ Students often need access to cameras, calculators, lab kits, speakers, books, o
 
 - Rent what you need, only when you need it
 - Earn from items that would otherwise sit idle
-- Keep both sides safer with verification, escrow, chat, and proof capture
+- Keep both sides safer with held deposits, chat, and proof capture
 
 ## Product Flow
 
-1. A student signs in using a campus email or Google OAuth.
-2. The user lists an item with price, deposit, category, max days, and image.
-3. Another student discovers the item, optionally negotiates the rent, and checks out.
-4. Payment is secured through wallet or Razorpay and a handover OTP is generated.
-5. Owner and renter coordinate through in-app chat.
-6. Before and after proof images are captured using the device camera.
-7. Once both proofs are present, the rental is settled, the item becomes available again, and the deposit refund is triggered.
+1. A student signs in with a campus account and lists an item.
+2. Another student books it, or first agrees on a price with the owner.
+3. The renter pays rent + deposit + platform fee. JugaadHub holds all of it.
+4. They meet. The renter gives the owner a 4-digit code, and the owner takes a handover photo. The rent goes to the owner.
+5. The renter takes a return photo when giving the item back. Late returns cost one day's rent per late day.
+6. The owner confirms the return, or reports a problem within 48 hours. Otherwise the deposit is refunded automatically.
 
 ## Tech Stack
 
@@ -51,71 +47,29 @@ Students often need access to cameras, calculators, lab kits, speakers, books, o
 
 ### Backend and Services
 
-- Supabase Auth
-- Supabase Postgres
-- Supabase Realtime
-- Supabase Storage
-- Supabase RPC for wallet operations
-- Cloudinary for item image uploads
-- Razorpay for checkout
+- Next.js route handlers in `app/api`
+- Supabase Auth, Postgres, Realtime and Storage
+- Razorpay for online payments
+- Groq, Google Gemini and OpenRouter for the assistant
 - Telegram Bot API for login alerts
 
 ## Project Structure
 
 ```text
-JugaadHub/
-|-- app/
-|   |-- admin/              # Admin analytics dashboard
-|   |-- chat/               # Messaging UI
-|   |-- wallet/             # Wallet, proof uploads, transaction history
-|   |-- api/notify/         # Login logging + Telegram alert endpoint
-|   `-- api/items/[id]/     # Item deletion endpoint
-|-- components/             # Marketplace UI, auth, checkout, proof, modals
-|-- context/                # Global app state and Supabase-backed actions
-|-- lib/                    # Supabase client
-|-- public/                 # Static assets
-|-- next.config.ts
-|-- tailwind.config.js
-`-- package.json
+app/                    Pages, and app/api for everything that touches money or rental state
+components/             UI: home/, wallet/, legal/ and ui/ (shared building blocks)
+context/                App-wide state (session, items, chat)
+lib/                    Shared rules and helpers; lib/server is server-only
+supabase/migrations/    Database schema and rules, applied in file-name order
+tests/                  unit/, db/ and e2e/
+docs/                   Video brief (the audit and legal notes are kept out of the public repo)
 ```
 
-## Core Modules
-
-- `context/AppContext.tsx`: central state for auth, items, chat, unread counts, checkout, and toasts
-- `components/CheckoutModal.tsx`: rental confirmation, negotiation, wallet deduction, Razorpay, OTP creation
-- `components/LiveCameraProof.tsx`: live camera capture, watermarking, proof upload, settlement logic
-- `app/chat/page.tsx`: realtime messaging with masking for phone numbers and UPI IDs
-- `app/wallet/page.tsx`: wallet balance, escrow view, proof actions, withdrawals, transaction history
-- `app/admin/page.tsx`: role-gated admin dashboard with analytics and charts
+`AGENTS.md` explains the architecture and security rules in detail. `DESIGN.md` and `PRODUCT.md` describe the design system and the product.
 
 ## Environment Variables
 
-Create a `.env.local` file in the project root:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-
-NEXT_PUBLIC_RAZORPAY_KEY_ID=
-
-NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=
-NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=
-
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
-```
-
-### What Each Variable Is Used For
-
-- `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`: public client key for auth, reads, writes allowed by your RLS policies
-- `SUPABASE_SERVICE_ROLE_KEY`: server-side key used in API routes for privileged operations
-- `NEXT_PUBLIC_RAZORPAY_KEY_ID`: Razorpay checkout key used in the browser
-- `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`: Cloudinary account name for item photo uploads
-- `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET`: unsigned upload preset for listing images
-- `TELEGRAM_BOT_TOKEN`: bot token for login alert messages
-- `TELEGRAM_CHAT_ID`: destination chat/channel for alert delivery
+Copy `.env.example` to `.env.local` and fill it in. Each variable is explained there.
 
 ## Local Setup
 
@@ -129,7 +83,7 @@ npm install
 
 ### 2. Add environment variables
 
-Create `.env.local` using the template above.
+Create `.env.local` from `.env.example`.
 
 ### 3. Start the dev server
 
@@ -139,109 +93,30 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-## Supabase Requirements
+## Database
 
-This app expects a Supabase project with at least these tables, a storage bucket, and one RPC function.
-
-### Suggested tables
-
-- `profiles`
-  - `id`
-  - `wallet_balance`
-  - `role`
-  - `is_verified`
-  - `full_name` or `name`
-  - `email`
-
-- `items`
-  - `id`
-  - `title`
-  - `category`
-  - `description`
-  - `dailyRent`
-  - `deposit`
-  - `owner`
-  - `owner_id`
-  - `owner_name`
-  - `image`
-  - `is_available`
-  - `max_days`
-  - `rentals_count`
-  - `last_rental_days`
-  - `created_at`
-
-- `messages`
-  - `id`
-  - `sender_id`
-  - `receiver_id`
-  - `sender_name`
-  - `text`
-  - `is_read`
-  - `created_at`
-
-- `rentals`
-  - `id`
-  - `product_id`
-  - `owner_id`
-  - `renter_id`
-  - `renter_name`
-  - `rental_days`
-  - `total_rent`
-  - `deposit`
-  - `total_amount`
-  - `platform_fee`
-  - `otp`
-  - `payment_method`
-  - `status`
-  - `offer_status`
-  - `offered_price`
-  - `before_image`
-  - `after_image`
-  - `started_at`
-  - `expected_return_at`
-  - `created_at`
-
-- `logins`
-  - `id`
-  - `email`
-  - `ip`
-  - `user_agent`
-  - `created_at`
-
-### Suggested storage bucket
-
-- `handover_images`
-
-### Suggested RPC
-
-- `add_to_wallet(target_user_id uuid, amount numeric)`
-
-This function is used when crediting owners and refunding renter deposits.
+Run the files in `supabase/migrations/` in order, in the Supabase SQL Editor. The app and the latest migration must go live together.
 
 ## Scripts
 
 ```bash
-npm run dev
-npm run build
-npm run start
+npm run dev         # development server
+npm run build       # production build
 npm run lint
+npm run typecheck
+npm test            # unit and database tests, no network needed
+npm run build:e2e && npm run e2e   # browser tests
 ```
 
 ## Deployment Notes
 
-- Deploy on Vercel or any Next.js-compatible host
-- Add all environment variables before building
-- Keep `SUPABASE_SERVICE_ROLE_KEY` server-only
-- Configure Supabase Auth redirect URLs for local and production domains
-- If using Google OAuth, enable the provider in Supabase
-- If using Razorpay in production, verify the payment flow end-to-end
-
-## Current Product Notes
-
-- DigiLocker verification is currently a demo-style flow with a fixed OTP in the UI
-- Wallet withdrawal is simulated in the frontend and then stored in Supabase
-- Item image uploads use Cloudinary, while handover proof images use Supabase Storage
-- Chat includes privacy masking for phone numbers and common UPI IDs
+- Add all environment variables before building, and keep `SUPABASE_SERVICE_ROLE_KEY` server-only
+- Set `CRON_SECRET`: `vercel.json` runs a daily job that refunds deposits
+- Point the Razorpay webhook to `/api/payments/razorpay/webhook`
+- Add the production address to the Supabase Auth redirect URLs
+- Right before switching Razorpay to live keys, run `supabase/launch/reset_test_money.sql` once: balances from testing would otherwise become withdrawable
+- Withdrawals stay off while the Razorpay key is a test key
+- Before launch, work through the internal audit and legal notes (kept by the team, not in this repo)
 
 ## Team
 
@@ -252,4 +127,4 @@ npm run lint
 
 ## Why JugaadHub Matters
 
-JugaadHub is a trust layer for campus sharing. It combines marketplace convenience with the safety systems that matter in real student exchanges: identity checks, escrow, OTP-based handover, chat, and return-proof capture.
+JugaadHub is a trust layer for campus sharing. It combines marketplace convenience with the safety systems that matter in real student exchanges: campus-only accounts, held deposits, OTP-based handover, chat, and return-proof capture.
