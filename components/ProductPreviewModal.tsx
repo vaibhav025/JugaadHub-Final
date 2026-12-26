@@ -8,6 +8,8 @@ import ReportListing from "@/components/ReportListing";
 import StatusBadge, { type AvailabilityStatus } from "@/components/ui/StatusBadge";
 import { useApp, type Item } from "@/context/AppContext";
 import { DEFAULT_MAX_DAYS } from "@/lib/config";
+import { daysLabel, shortDay, type DateKey } from "@/lib/dates";
+import UserRating from "@/components/UserRating";
 import type { PublicIdentity } from "@/lib/identity";
 
 interface Props {
@@ -16,6 +18,10 @@ interface Props {
   isOverdue: boolean;
   /** Why it can't be booked now, and when it is due back */
   rentedText: string;
+  /** First day it can be booked again, when it can't be rented now */
+  nextFree: DateKey | null;
+  /** Paid days chosen above the listings, or 0 */
+  days: number;
   owner?: PublicIdentity;
   chatHref: string;
   onClose: () => void;
@@ -25,7 +31,7 @@ const largeImage = (url: string) =>
   url && url.includes("cloudinary") ? url.replace("/upload/", "/upload/f_auto,q_auto,w_1000/") : url;
 
 /** Full listing details: big photo, description, terms and the owner's verified identity. */
-export default function ProductPreviewModal({ item, status, isOverdue, rentedText, owner, chatHref, onClose }: Props) {
+export default function ProductPreviewModal({ item, status, isOverdue, rentedText, nextFree, days, owner, chatHref, onClose }: Props) {
   const { user, setCheckoutItem, setShowLoginModal } = useApp();
   const isOwner = user?.id === item.owner_id;
   const isRented = status !== "available";
@@ -34,21 +40,21 @@ export default function ProductPreviewModal({ item, status, isOverdue, rentedTex
 
   const rent = () => {
     onClose();
-    setCheckoutItem(item);
+    if (user) setCheckoutItem(item);
+    else setShowLoginModal(true);
   };
 
   const footer = isOwner ? (
     <p className="text-center text-sm font-medium text-muted-foreground">This is your listing</p>
   ) : isRented ? (
-    <div className="flex items-center gap-2">
-      <div
-        className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm font-semibold ${
-          isOverdue ? "border-destructive/30 bg-destructive/10 text-destructive-text" : "border-border bg-muted text-muted-foreground"
-        }`}
-      >
-        <Clock className="h-4 w-4" aria-hidden />
+    <div className="flex flex-wrap items-center gap-2">
+      <p className={`flex w-full items-center gap-1.5 text-sm font-semibold ${isOverdue ? "text-destructive-text" : "text-muted-foreground"}`}>
+        <Clock className="h-4 w-4 shrink-0" aria-hidden />
         {rentedText}
-      </div>
+      </p>
+      <button onClick={rent} disabled={!nextFree} className="btn-primary flex-1 rounded-lg px-4 py-2.5">
+        {nextFree ? `Book from ${shortDay(nextFree)}` : "Fully booked"}
+      </button>
       {user && (
         <Link href={chatHref} onClick={onClose} className="btn-outline rounded-lg px-4 py-2.5">
           <MessageCircle className="h-4 w-4" aria-hidden /> Message
@@ -63,7 +69,7 @@ export default function ProductPreviewModal({ item, status, isOverdue, rentedTex
         </Link>
       ) : null}
       <button onClick={rent} className="btn-primary group/btn rounded-lg px-4 py-2.5 sm:flex-1">
-        Rent Now · ₹{item.dailyRent.toLocaleString()}/day
+        {days ? `Rent · ₹${(item.dailyRent * days).toLocaleString()} for ${daysLabel(days)}` : `Rent Now · ₹${item.dailyRent.toLocaleString()}/day`}
         <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover/btn:-translate-y-0.5 group-hover/btn:translate-x-0.5" aria-hidden />
       </button>
     </div>
@@ -170,6 +176,11 @@ export default function ProductPreviewModal({ item, status, isOverdue, rentedTex
                     <p className="text-xs text-muted-foreground">Not a campus-verified account</p>
                   ) : null}
                 </div>
+              </div>
+            )}
+            {!isOwner && user && item.owner_id && owner?.rating && (
+              <div className="mt-3">
+                <UserRating userId={item.owner_id} rating={owner.rating} role="owner" />
               </div>
             )}
           </div>

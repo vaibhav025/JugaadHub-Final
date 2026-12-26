@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Flame, Zap, Sparkles, SearchX, PackageOpen, WifiOff, X, Plus, RotateCw, ChevronLeft, ChevronRight } from "lucide-react";
 import { useApp, type Item, type Category } from "@/context/AppContext";
 import ProductCard from "./ProductCard";
+import DateFilter from "./DateFilter";
 
 // Below this many results, rails would just repeat a thin catalogue — show one grid instead
 const RAIL_THRESHOLD = 12;
@@ -248,6 +249,7 @@ export default function MarketplaceFeed({ activeCategory, onClearCategory }: Pro
 
   return (
     <section id="marketplace" aria-label="Gear for rent" className="mx-auto max-w-7xl scroll-mt-28 py-8">
+      {!itemsLoading && catalogue.length > 0 && <DateFilter />}
       {body}
     </section>
   );

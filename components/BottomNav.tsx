@@ -18,7 +18,7 @@ export default function BottomNav() {
 
   return (
     // Floating dock, mobile only
-    <nav aria-label="Primary" className="fixed inset-x-3 bottom-3 z-50 md:hidden pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="Primary" className="fixed inset-x-3 bottom-3 z-40 md:hidden pb-[env(safe-area-inset-bottom)]">
       <div className="surface-raised flex items-stretch rounded-2xl p-1.5">
         {TABS.map((tab) => {
           const Icon = tab.icon;

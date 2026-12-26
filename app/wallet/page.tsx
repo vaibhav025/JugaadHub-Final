@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowDownToLine, ArrowLeft, History, PlusCircle, ShieldCheck, TrendingUp, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowLeft, CalendarDays, History, PlusCircle, ShieldCheck, TrendingUp, Wallet } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { supabase } from "@/lib/supabaseClient";
 import { RENTAL_COLUMNS } from "@/lib/columns";
@@ -10,12 +10,17 @@ import { api, errorMessage, useServerConfig } from "@/lib/api";
 import { LEDGER_LABELS, formatDue, moneyView, rentalTitle, type Rental } from "@/lib/rental";
 import { identityLabel } from "@/lib/identity";
 import { useIdentities } from "@/lib/useIdentities";
+import { COSTLY_ITEM_VALUE, type TrustLevel } from "@/lib/config";
+import { formatMeeting } from "@/lib/dates";
 import { useNow } from "@/lib/useNow";
 import AddMoneyModal from "@/components/AddMoneyModal";
 import HandoverOtpModal from "@/components/HandoverOtpModal";
 import LiveCameraProof from "@/components/LiveCameraProof";
 import RentalActionModal, { type ModalAction } from "@/components/wallet/RentalActionModal";
 import RentalCard, { type RentalAction } from "@/components/wallet/RentalCard";
+import MeetingModal from "@/components/wallet/MeetingModal";
+import MyCalendar from "@/components/wallet/MyCalendar";
+import ReviewModal from "@/components/wallet/ReviewModal";
 import WithdrawModal from "@/components/wallet/WithdrawModal";
 
 interface LedgerRow {
@@ -38,17 +43,19 @@ interface WalletData {
   ledger: LedgerRow[];
   withdrawals: Withdrawal[];
   owed: number;
+  /** Rentals this person already reviewed */
+  reviewed: string[];
 }
 
 const MODAL_ACTIONS: RentalAction[] = ["cancel", "report", "extend", "confirm", "condition_bad", "pay_ext"];
 
 export default function WalletPage() {
-  const { user, authReady, showToast, sendMessage, setShowLoginModal, refreshItems } = useApp();
+  const { user, authReady, showToast, sendMessage, setShowLoginModal, refreshItems, items } = useApp();
   const now = useNow();
   const canWithdraw = useServerConfig()?.withdrawals ?? false;
   const [data, setData] = useState<WalletData | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<"rentals" | "history">("rentals");
+  const [tab, setTab] = useState<"rentals" | "calendar" | "history">("rentals");
   const [showAddMoney, setShowAddMoney] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [payingDues, setPayingDues] = useState(false);
@@ -56,6 +63,10 @@ export default function WalletPage() {
   const [otpRental, setOtpRental] = useState<Rental | null>(null);
   const [otps, setOtps] = useState<Record<string, string>>({});
   const [modal, setModal] = useState<{ action: ModalAction; rental: Rental } | null>(null);
+  const [meeting, setMeeting] = useState<Rental | null>(null);
+  const [review, setReview] = useState<Rental | null>(null);
+  const [level, setLevel] = useState<TrustLevel>("ok");
+  const [askedReview, setAskedReview] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Name + enrollment of the other party, from their verified email
@@ -65,14 +76,15 @@ export default function WalletPage() {
   const fetchData = useCallback(async () => {
     if (!user) return;
     // Balances aren't readable from the browser directly; this function returns only the caller's own
-    const [balance, rentals, ledger, withdrawals, dues] = await Promise.all([
+    const [balance, rentals, ledger, withdrawals, dues, reviews] = await Promise.all([
       supabase.rpc("jh_my_wallet_balance"),
       supabase.from("rentals").select(`${RENTAL_COLUMNS}, items(title)`).or(`owner_id.eq.${user.id},renter_id.eq.${user.id}`).order("created_at", { ascending: false }),
       supabase.from("wallet_transactions").select("id, amount, balance_after, kind, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100),
       supabase.from("withdrawals").select("id, amount, status, reference, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("dues").select("remaining").eq("user_id", user.id).gt("remaining", 0),
+      supabase.from("reviews").select("rental_id").eq("reviewer_id", user.id),
     ]);
-    const error = balance.error || rentals.error || ledger.error || withdrawals.error || dues.error;
+    const error = balance.error || rentals.error || ledger.error || withdrawals.error || dues.error || reviews.error;
     if (error) {
       console.error("Wallet fetch error:", error.message);
       setFailed(true); // never show ₹0 when we simply don't know
@@ -85,6 +97,7 @@ export default function WalletPage() {
       ledger: ledger.data as LedgerRow[],
       withdrawals: withdrawals.data as Withdrawal[],
       owed: (dues.data as { remaining: number }[]).reduce((sum, d) => sum + d.remaining, 0),
+      reviewed: (reviews.data as { rental_id: string }[]).map((r) => r.rental_id),
     });
   }, [user]);
 
@@ -92,6 +105,7 @@ export default function WalletPage() {
     if (!user) return;
     const load = async () => {
       await fetchData();
+      api<{ level: TrustLevel }>("/api/account/limits").then((r) => setLevel(r.level), () => {});
       // Refund deposits whose 48 hours are over without waiting for the daily job, then show the result
       await api("/api/wallet", { body: { action: "sync" } }).then(fetchData, () => {});
     };
@@ -120,7 +134,16 @@ export default function WalletPage() {
   const onAction = async (action: RentalAction, r: Rental) => {
     if (MODAL_ACTIONS.includes(action)) return setModal({ action: action as ModalAction, rental: r });
     const isOwner = r.owner_id === user!.id;
-    if (action === "proof") {
+    if (action === "meet") setMeeting(r);
+    else if (action === "review") setReview(r);
+    else if (action === "accept_meeting") {
+      await quickAction(
+        r,
+        { action: "meeting", step: "accept", at: r.meet_at, place: r.meet_place },
+        "Meeting set. It's in both calendars.",
+        `✅ MEETING SET\n\n${rentalTitle(r)}\nWhen: ${formatMeeting(r.meet_at!)}\nWhere: ${r.meet_place}`
+      );
+    } else if (action === "proof") {
       // Owner handover: the renter's OTP first, then the camera
       if (isOwner && !r.otp_verified_at) setOtpRental(r);
       else setCamera({ id: r.id, type: isOwner ? "before" : "after" });
@@ -134,6 +157,16 @@ export default function WalletPage() {
       await quickAction(r, { action: "extend", step: "decline" }, "Declined.", `Sorry, I need ${rentalTitle(r)} back on the original date.`);
     } else if (action === "condition_ok") {
       await quickAction(r, { action: "condition", ok: true }, "Saved.");
+    }
+  };
+
+  const askForReview = async () => {
+    try {
+      await api("/api/account/requests", { body: { kind: "other", details: "[Rental limit] Please review my limit on costly items." } });
+      setAskedReview(true);
+      showToast({ message: "Sent. An admin will review it.", type: "success" });
+    } catch (err) {
+      showToast({ message: errorMessage(err), type: "error" });
     }
   };
 
@@ -199,6 +232,20 @@ export default function WalletPage() {
               </div>
             )}
 
+            {level !== "ok" && (
+              <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-warning/40 bg-warning/15 p-4">
+                <AlertTriangle className="h-5 w-5 shrink-0 text-warning-foreground" aria-hidden />
+                <p className="min-w-[12rem] flex-1 text-sm text-warning-foreground">
+                  {level === "blocked"
+                    ? `Because of your rating or past disputes, you can't rent items worth ₹${COSTLY_ITEM_VALUE.toLocaleString()} or more.`
+                    : `Because of your rating, the deposit is doubled on items worth ₹${COSTLY_ITEM_VALUE.toLocaleString()} or more. Good reviews lift this.`}
+                </p>
+                <button onClick={askForReview} disabled={askedReview} className="btn-outline px-4 py-2 text-sm">
+                  {askedReview ? "Review requested" : "Ask an admin to review"}
+                </button>
+              </div>
+            )}
+
             <section className="surface relative overflow-hidden rounded-2xl border-primary/20 bg-secondary/60 p-6 sm:p-8">
               <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
                 <div>
@@ -225,14 +272,14 @@ export default function WalletPage() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="surface p-6">
-                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-secondary-foreground">
                   <TrendingUp className="h-4 w-4" aria-hidden /> Lifetime Earnings
                 </p>
                 <p className="font-display text-3xl font-bold text-foreground">₹{earned.toLocaleString()}</p>
                 <p className="text-xs text-muted-foreground">From lending your items</p>
               </div>
               <div className="surface border-primary/25 bg-primary/5 p-6">
-                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-secondary-foreground">
                   <ShieldCheck className="h-4 w-4" aria-hidden /> Deposits Held
                 </p>
                 <p className="font-display text-3xl font-bold text-primary">₹{held.toLocaleString()}</p>
@@ -241,15 +288,22 @@ export default function WalletPage() {
             </div>
 
             <section>
-              <div className="mb-4 flex gap-2" role="group" aria-label="Show">
-                {(["rentals", "history"] as const).map((t) => (
+              <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Show">
+                {(["rentals", "calendar", "history"] as const).map((t) => (
                   <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} className={`${tab === t ? "btn-primary" : "btn-outline"} px-4 py-2 text-sm`}>
-                    {t === "rentals" ? "Rentals & offers" : <><History className="h-4 w-4" aria-hidden /> Money history</>}
+                    {t === "rentals" ? "Rentals & offers" : t === "calendar" ? <><CalendarDays className="h-4 w-4" aria-hidden /> Calendar</> : <><History className="h-4 w-4" aria-hidden /> Money history</>}
                   </button>
                 ))}
               </div>
 
-              {tab === "rentals" ? (
+              {tab === "calendar" ? (
+                <MyCalendar
+                  rentals={mine}
+                  userId={user.id}
+                  now={now}
+                  party={(r) => (r.owner_id === user.id ? party(r.renter_id, r.renter_name || "Student") : party(r.owner_id, "Owner"))}
+                />
+              ) : tab === "rentals" ? (
                 mine.length === 0 ? (
                   <p className="surface p-8 text-center text-muted-foreground">No rentals yet.</p>
                 ) : (
@@ -264,6 +318,9 @@ export default function WalletPage() {
                           otherParty={isOwner ? party(r.renter_id, r.renter_name || "Student") : party(r.owner_id, "Owner")}
                           now={now}
                           otp={otps[r.id]}
+                          rating={identities[isOwner ? r.renter_id : r.owner_id]?.rating}
+                          itemLate={!!items.find((i) => i.id === r.product_id)?.rental_state?.overdue}
+                          reviewed={data.reviewed.includes(r.id)}
                           busy={busyId === r.id}
                           onAction={onAction}
                         />
@@ -314,6 +371,18 @@ export default function WalletPage() {
       {showWithdraw && data && <WithdrawModal balance={data.balance} onClose={() => setShowWithdraw(false)} onDone={fetchData} />}
       {modal && user && (
         <RentalActionModal action={modal.action} rental={modal.rental} isOwner={modal.rental.owner_id === user.id} now={now} onClose={() => setModal(null)} onDone={changed} />
+      )}
+      {meeting && user && (
+        <MeetingModal rental={meeting} otherId={meeting.owner_id === user.id ? meeting.renter_id : meeting.owner_id} now={now} onClose={() => setMeeting(null)} onDone={changed} />
+      )}
+      {review && user && (
+        <ReviewModal
+          rental={review}
+          isOwner={review.owner_id === user.id}
+          otherParty={review.owner_id === user.id ? party(review.renter_id, "the renter") : party(review.owner_id, "the owner")}
+          onClose={() => setReview(null)}
+          onDone={changed}
+        />
       )}
       {otpRental && (
         <HandoverOtpModal

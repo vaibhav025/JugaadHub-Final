@@ -4,6 +4,9 @@ import { useState } from "react";
 import { X, CheckCircle2, XCircle, RefreshCcw, Loader2, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
+import { daysLabel, rangeLabel } from "@/lib/dates";
+import { useIdentity } from "@/lib/useIdentities";
+import UserRating from "@/components/UserRating";
 
 export interface OfferRental {
   id: string;
@@ -12,6 +15,8 @@ export interface OfferRental {
   renter_name?: string | null;
   offered_price: number;
   rental_days: number;
+  start_date?: string | null;
+  end_date?: string | null;
   deposit?: number | null;
   status?: string | null;
   offer_status?: string | null;
@@ -33,6 +38,7 @@ export default function OwnerOfferModal({ rental, onClose, onSuccess }: Props) {
 
   const isOwner = user?.id === rental.owner_id;
   const oppositeUserId = isOwner ? rental.renter_id : rental.owner_id;
+  const other = useIdentity(oppositeUserId, !!user);
   const itemData = rental.items || { title: "Gear", image: "" };
 
   // --- 1. ACCEPT LOGIC ---
@@ -120,12 +126,14 @@ export default function OwnerOfferModal({ rental, onClose, onSuccess }: Props) {
             {itemData.image && <img src={itemData.image} className="w-16 h-16 shrink-0 object-cover rounded-lg bg-muted" alt="gear" />}
             <div className="flex min-w-0 flex-col justify-center">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {isOwner ? `Requested by ${rental.renter_name}` : `Owner's Price`}
+                {isOwner ? `Requested by ${other?.name ?? "a student"}` : `Owner's Price`}
               </span>
               <span className="font-bold text-foreground leading-snug line-clamp-2">{itemData.title}</span>
-              <span className="text-xs font-medium text-muted-foreground mt-1">Duration: {rental.rental_days} Days</span>
+              <span className="text-xs font-medium text-muted-foreground mt-1">{rental.start_date && rental.end_date ? `${rangeLabel(rental.start_date, rental.end_date)} · ` : ""}{daysLabel(rental.rental_days)}</span>
             </div>
           </div>
+
+          {isOwner && other?.rating && <UserRating userId={oppositeUserId} rating={other.rating} role="renter" />}
 
           <div className="surface-muted text-center py-6 rounded-xl">
             <p className="label mb-1 tracking-widest">

@@ -8,6 +8,7 @@ import EscrowTimeline from "@/components/ui/EscrowTimeline";
 import { api, errorMessage, useServerConfig } from "@/lib/api";
 import { payWithRazorpay } from "@/lib/razorpayCheckout";
 import { PLATFORM_FEE, quote } from "@/lib/config";
+import { rangeLabel } from "@/lib/dates";
 import type { OfferRental } from "@/components/OwnerOfferModal";
 
 export default function FinalPaymentModal({ rental, onClose }: { rental: OfferRental, onClose: () => void }) {
@@ -74,7 +75,7 @@ export default function FinalPaymentModal({ rental, onClose }: { rental: OfferRe
     await sendMessage(
       `✅ OFFER PAYMENT DONE!
 
-I have paid ₹${exactTotalPayable} for ${title} via ${via}. I'll share the 4-digit handover OTP when we meet — please verify it from your Wallet page.`,
+I have paid ₹${exactTotalPayable} for ${title} via ${via}. I'll share the 4-digit handover OTP when we meet — please verify it from your Wallet page. We can set a time and place there too.`,
       rental.owner_id
     ).catch(() => {});
     if (code) showToast({ message: `🎉 Payment Success! Handover OTP: ${code}`, type: "success" });
@@ -144,6 +145,7 @@ I have paid ₹${exactTotalPayable} for ${title} via ${via}. I'll share the 4-di
               <div className="text-center mb-5">
                 <p className="label mb-1 tracking-widest">Agreed Price Total</p>
                 <h2 className="font-display text-4xl font-bold tracking-tight text-foreground">₹{exactTotalPayable}</h2>
+                {rental.start_date && rental.end_date && <p className="mt-1 text-sm text-muted-foreground">{title}, {rangeLabel(rental.start_date, rental.end_date)}</p>}
               </div>
 
               <div className="surface-muted rounded-xl p-4 space-y-2 text-sm mb-6">
@@ -225,7 +227,7 @@ I have paid ₹${exactTotalPayable} for ${title} via ${via}. I'll share the 4-di
           {step === "otp" && (
             <div className="py-2 flex flex-col items-center text-center animate-slide-up">
               <h3 className="font-display text-xl font-bold text-foreground mb-1">Rental Confirmed! 🎉</h3>
-              <p className="text-muted-foreground text-xs font-medium mb-5">Share this OTP with the owner when you meet to collect the gear.</p>
+              <p className="text-muted-foreground text-xs font-medium mb-5">Share this OTP with the owner when you meet to collect the gear. Set a time and place on your Wallet page.</p>
 
               <div className="relative mb-5 w-full rounded-2xl border border-primary/25 bg-secondary px-5 py-6">
                 <p className="text-[10px] text-secondary-foreground mb-3 uppercase tracking-widest font-bold">Handover OTP</p>

@@ -10,8 +10,8 @@ const FLOWS = {
   renter: {
     tab: "I'm renting",
     steps: [
-      { icon: CalendarCheck, title: "Book and pay", body: `Pay the rent, a refundable deposit and a flat ₹${PLATFORM_FEE} fee. JugaadHub holds it all, and you can cancel for a full refund until the handover.` },
-      { icon: KeyRound, title: "Share your OTP", body: "Meet the owner and give them your 4-digit code. They check it in the app and photograph the handover." },
+      { icon: CalendarCheck, title: "Pick your dates and pay", body: `Pay the rent, a refundable deposit and a flat ₹${PLATFORM_FEE} fee. JugaadHub holds it all, and you can cancel for a full refund until the handover.` },
+      { icon: KeyRound, title: "Meet and share your OTP", body: "Agree on a time and place in the app, then give the owner your 4-digit code. They check it in the app and photograph the handover." },
       { icon: Camera, title: "Return with a photo", body: "Hand the gear back and take the return photo, so its condition is on record." },
       { icon: BadgeIndianRupee, title: "Deposit comes back", body: `It lands in your wallet when the owner confirms, or ${DISPUTE_WINDOW_HOURS} hours after your return photo. Returning late costs a day's rent per late day.` },
     ],

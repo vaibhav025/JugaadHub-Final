@@ -3,7 +3,7 @@
 import { api, ApiRequestError } from "@/lib/api";
 
 type OrderRequest =
-  | { kind: "checkout"; itemId: string; days: number; expectedTotal: number }
+  | { kind: "checkout"; itemId: string; days: number; startDate: string; expectedTotal: number }
   | { kind: "offer"; rentalId: string }
   | { kind: "topup"; amount: number };
 

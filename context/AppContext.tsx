@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useCallback, useEffect, use
 import { supabase } from "@/lib/supabaseClient";
 import type { Session } from "@supabase/supabase-js";
 import { CATEGORIES, isAllowedEmail } from "@/lib/config";
+import type { BookedRange, RentalDates } from "@/lib/dates";
 
 export type Category = (typeof CATEGORIES)[number];
 
@@ -23,26 +24,36 @@ export interface Item {
   last_rental_days?: number;
   max_days?: number | null;
   rentals_count?: number;
+  /** What it would cost to replace. Null on older listings. */
+  item_value?: number | null;
+  /** Days that are taken. Never says by whom. */
+  booked?: BookedRange[];
   /** Public, minimal state of a current rental (no parties/amounts), for card badges */
   rental_state?: { handed_over: boolean; overdue: boolean; due_at: string | null };
 }
 
 // Public catalogue columns. The owner's email is deliberately not selected (and not readable).
 export const ITEM_COLUMNS =
-  'id, created_at, title, category, "dailyRent", deposit, owner_id, owner_name, image, rating, reviews, description, rentals_count, max_days, is_available, last_rental_days';
+  'id, created_at, title, category, "dailyRent", deposit, owner_id, owner_name, image, rating, reviews, description, rentals_count, max_days, is_available, last_rental_days, item_value';
 
 // Items plus a minimal public rental state per listing, so cards can show In Escrow / Rented / Overdue.
 async function fetchItems() {
-  const [items, states] = await Promise.all([
+  const [items, states, ranges] = await Promise.all([
     supabase.from("items").select(ITEM_COLUMNS).order("created_at", { ascending: false }),
     supabase.rpc("jh_active_rental_states"),
+    supabase.rpc("jh_booked_ranges"),
   ]);
   if (items.error || !items.data) return { data: null, error: items.error };
   const byItem = new Map<string, NonNullable<Item["rental_state"]>>();
   for (const st of (states.data as { item_id: string; handed_over: boolean; overdue: boolean; due_at: string | null }[] | null) ?? []) {
     byItem.set(st.item_id, { handed_over: st.handed_over, overdue: st.overdue, due_at: st.due_at });
   }
-  const data = (items.data as unknown as Item[]).map((i) => ({ ...i, rental_state: byItem.get(i.id) }));
+  // Without this the calendar shows no booked days, but the server still refuses a clash
+  const booked = new Map<string, BookedRange[]>();
+  for (const r of (ranges.data as { item_id: string; start_date: string; end_date: string }[] | null) ?? []) {
+    booked.set(r.item_id, [...(booked.get(r.item_id) ?? []), { start: r.start_date, end: r.end_date }]);
+  }
+  const data = (items.data as unknown as Item[]).map((i) => ({ ...i, rental_state: byItem.get(i.id), booked: booked.get(i.id) }));
   return { data, error: null };
 }
 
@@ -84,6 +95,9 @@ interface AppContextType {
   setShowAddItemModal: (v: boolean) => void;
   checkoutItem: Item | null;
   setCheckoutItem: (item: Item | null) => void;
+  /** Dates chosen above the listings; they set prices and availability on every card */
+  rentalDates: RentalDates | null;
+  setRentalDates: (dates: RentalDates | null) => void;
   chatMessages: ChatMessage[];
   sendMessage: (text: string, receiverId: string) => Promise<void>;
   searchQuery: string;
@@ -111,6 +125,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showAddItemModal, setShowAddItemModal] = useState(false);
   const [checkoutItem, setCheckoutItem] = useState<Item | null>(null);
+  const [rentalDates, setRentalDates] = useState<RentalDates | null>(null);
   const [toast, setToastState] = useState<Toast | null>(null);
   const [campusBlock, setCampusBlock] = useState<{ email: string | null } | null>(null);
   const showCampusBlock = useCallback((email?: string | null) => setCampusBlock({ email: email?.trim() || null }), []);
@@ -279,6 +294,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         showLoginModal, setShowLoginModal,
         showAddItemModal, setShowAddItemModal, 
         checkoutItem, setCheckoutItem,
+        rentalDates, setRentalDates,
         chatMessages, sendMessage,
         searchQuery, setSearchQuery, 
         toast, showToast,

@@ -16,6 +16,7 @@ interface Queue {
   legacy: AdminRental[];
   reports: { id: string; reporter_id: string; reason: string; details: string | null; created_at: string; item: { id: string; title: string; owner_id: string } | null }[];
   requests: { id: string; email: string; kind: string; details: string | null; status: string; created_at: string }[];
+  reviews: { id: string; reviewer_id: string; reviewee_id: string; stars: number; comment: string; hidden: boolean; created_at: string }[];
   people: Record<string, PublicIdentity>;
 }
 type Act = (body: Record<string, unknown>, confirmText?: string) => Promise<void>;
@@ -199,18 +200,30 @@ export default function AdminQueue() {
               </Row>
             ))}
           </Group>
-          <Group title="Privacy requests" hint="Account deletion and data corrections." count={queue.requests.length}>
+          <Group title="Requests" hint="Account deletion, data corrections and rental limits." count={queue.requests.length}>
             {queue.requests.map((r) => (
               <Row key={r.id}>
                 <p className="text-foreground">
                   <strong className="capitalize">{r.kind}</strong> · {r.email} · {formatDue(r.created_at)}
                   {r.details && <span className="mt-1 block">{r.details}</span>}
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {r.status === "open" && <button disabled={busy} onClick={() => act({ action: "request", id: r.id, status: "in_progress" })} className="btn-outline px-3 py-2 text-xs">Start</button>}
+                  {r.details?.startsWith("[Rental limit]") && <button disabled={busy} onClick={() => act({ action: "clear_limits", id: r.id }, "Lift this person's limit on costly items? Only reviews and disputes from now on will count.")} className="btn-primary px-3 py-2 text-xs">Lift the limit</button>}
                   <button disabled={busy} onClick={() => act({ action: "request", id: r.id, status: "closed" }, "Have you finished this request?")} className="btn-primary px-3 py-2 text-xs">Done</button>
                   <button disabled={busy} onClick={() => act({ action: "request", id: r.id, status: "rejected" }, "Reject this request?")} className="btn-outline px-3 py-2 text-xs">Reject</button>
                 </div>
+              </Row>
+            ))}
+          </Group>
+          <Group title="Latest reviews" hint="Hide a review only if it is abusive. Hidden reviews don't count." count={queue.reviews.length}>
+            {queue.reviews.map((r) => (
+              <Row key={r.id}>
+                <p className="text-foreground">
+                  <strong>{r.stars} of 5</strong> · {who(r.reviewer_id)} about {who(r.reviewee_id)}
+                  <span className="mt-1 block whitespace-pre-line break-words">{r.comment}</span>
+                </p>
+                <button disabled={busy} onClick={() => act({ action: "review", id: r.id, hidden: !r.hidden })} className="btn-outline px-3 py-2 text-xs">{r.hidden ? "Show again" : "Hide review"}</button>
               </Row>
             ))}
           </Group>

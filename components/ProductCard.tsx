@@ -6,6 +6,11 @@ import { Star, ShieldCheck, MessageCircle, Trash2, Clock, ArrowUpRight, BadgeChe
 import { useApp, type Item } from "@/context/AppContext";
 import { api, errorMessage } from "@/lib/api";
 import { formatDay } from "@/lib/rental";
+import { DEFAULT_MAX_DAYS } from "@/lib/config";
+import { addDays, daysBetween, daysLabel, firstFree, isFree, shortDay, today, type RentalDates } from "@/lib/dates";
+import { useNow } from "@/lib/useNow";
+import ItemValueModal from "@/components/ItemValueModal";
+import { Stars } from "@/components/UserRating";
 import { useIdentity } from "@/lib/useIdentities";
 import ProductPreviewModal from "@/components/ProductPreviewModal";
 import StatusBadge, { type AvailabilityStatus } from "@/components/ui/StatusBadge";
@@ -16,7 +21,9 @@ const getOptimizedUrl = (url: string) => {
   return url.replace("/upload/", "/upload/f_auto,q_auto,w_500/");
 };
 
-function getStatus(item: Item): { status: AvailabilityStatus; isOverdue: boolean } {
+function getStatus(item: Item, dates: RentalDates | null): { status: AvailabilityStatus; isOverdue: boolean } {
+  // With dates chosen, only those days matter
+  if (dates) return { status: isFree(item.booked, dates.start, dates.end) && fits(item, dates) ? "available" : "escrow", isOverdue: false };
   if (item.is_available !== false) return { status: "available", isOverdue: false };
 
   const state = item.rental_state;
@@ -28,8 +35,11 @@ function getStatus(item: Item): { status: AvailabilityStatus; isOverdue: boolean
   return { status: state.handed_over ? "rented" : "escrow", isOverdue: false };
 }
 
-/** Says when a rented item is due back. It becomes available when it's actually returned, not on this date. */
-function rentedText(item: Item, isOverdue: boolean) {
+const fits = (item: Item, dates: RentalDates) => daysBetween(dates.start, dates.end) <= (item.max_days || DEFAULT_MAX_DAYS);
+
+/** Why it can't be rented right now, or on the chosen dates. */
+function rentedText(item: Item, isOverdue: boolean, dates: RentalDates | null) {
+  if (dates) return fits(item, dates) ? "Booked on your dates" : `Rented for up to ${daysLabel(item.max_days || DEFAULT_MAX_DAYS)}`;
   const state = item.rental_state;
   if (!state) return "Currently rented";
   if (isOverdue) return state.due_at ? `Overdue since ${formatDay(state.due_at)}` : "Overdue";
@@ -38,22 +48,27 @@ function rentedText(item: Item, isOverdue: boolean) {
 }
 
 export default function ProductCard({ item, onDeleteSuccess }: { item: Item; onDeleteSuccess?: (id: string) => void }) {
-  const { user, setShowLoginModal, setCheckoutItem, showToast } = useApp();
+  const { user, setShowLoginModal, setCheckoutItem, showToast, rentalDates } = useApp();
+  const now = useNow();
 
   const isOwner = user?.id === item.owner_id;
   // Name + enrollment come from the owner's verified email (server-side), not the name stored on the listing
   const owner = useIdentity(item.owner_id, !!user);
   const ownerAlias = owner?.name || "Verified student";
-  const { status, isOverdue } = getStatus(item);
+  const { status, isOverdue } = getStatus(item, rentalDates);
   const isRented = status !== "available";
   // New listings are stored with a placeholder 5.0 — only show a rating once someone has reviewed
   const hasReviews = item.reviews > 0;
+  const days = rentalDates ? daysBetween(rentalDates.start, rentalDates.end) : 0;
+  // An item that's out now, or taken on the chosen dates, can still be booked for later
+  const nextFree = isRented ? firstFree(item.booked, 1, addDays(today(now), item.is_available === false && !item.booked ? 1 : 0)) : null;
   const chatHref = `/chat?newUserId=${item.owner_id}&newUserName=${encodeURIComponent(ownerAlias)}`;
 
   // Two-tap delete: the first tap arms the button, the second removes. Moving away disarms it.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editingValue, setEditingValue] = useState(false);
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -125,7 +140,11 @@ export default function ProductCard({ item, onDeleteSuccess }: { item: Item; onD
       <div className="relative flex flex-1 flex-col gap-2.5 p-4">
         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider">
           <span className="text-primary">{item.category}</span>
-          {hasReviews ? (
+          {owner?.rating?.ownerReviews ? (
+            <span className="normal-case tracking-normal" title="The owner's rating">
+              <Stars rating={owner.rating} role="owner" />
+            </span>
+          ) : hasReviews ? (
             <span className="flex items-center gap-1 normal-case tracking-normal tabular-nums text-muted-foreground">
               <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-hidden />
               <span className="sr-only">Rated</span>
@@ -187,18 +206,19 @@ export default function ProductCard({ item, onDeleteSuccess }: { item: Item; onD
               Login to Rent
             </button>
           ) : isOwner ? (
-            <p className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2.5 text-xs font-semibold text-muted-foreground">
-              This is your listing
-            </p>
+            <button onClick={() => setEditingValue(true)} className="btn-outline w-full px-3 text-xs">
+              {item.item_value ? `Worth ₹${item.item_value.toLocaleString()} · Edit` : "Add item value"}
+            </button>
           ) : isRented ? (
-            <div className="flex items-center gap-2">
-              <div
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-semibold ${
-                  isOverdue ? "border-destructive/30 bg-destructive/10 text-destructive-text" : "border-border bg-muted text-muted-foreground"
-                }`}
-              >
-                <Clock className="h-3.5 w-3.5" aria-hidden />
-                {rentedText(item, isOverdue)}
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className={`flex items-center gap-1.5 text-xs font-semibold ${isOverdue ? "text-destructive-text" : "text-muted-foreground"}`}>
+                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  {rentedText(item, isOverdue, rentalDates)}
+                </p>
+                <button onClick={() => setCheckoutItem(item)} disabled={!nextFree} className="btn-outline w-full px-3 text-xs">
+                  {nextFree ? `Free from ${shortDay(nextFree)}` : "Fully booked"}
+                </button>
               </div>
               <Link href={chatHref} aria-label={`Message ${ownerAlias}`} className="icon-btn border border-border">
                 <MessageCircle className="h-[18px] w-[18px]" />
@@ -207,7 +227,7 @@ export default function ProductCard({ item, onDeleteSuccess }: { item: Item; onD
           ) : (
             <div className="flex items-center gap-2">
               <button onClick={() => setCheckoutItem(item)} className="btn-primary flex-1 group/btn">
-                Rent Now
+                {days ? `Rent · ₹${(item.dailyRent * days).toLocaleString()} for ${daysLabel(days)}` : "Rent Now"}
                 <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover/btn:-translate-y-0.5 group-hover/btn:translate-x-0.5" />
               </button>
               <Link href={chatHref} aria-label={`Message ${ownerAlias}`} className="icon-btn border border-border">
@@ -217,12 +237,15 @@ export default function ProductCard({ item, onDeleteSuccess }: { item: Item; onD
           )}
         </div>
       </div>
+      {editingValue && <ItemValueModal item={item} onClose={() => setEditingValue(false)} />}
       {previewOpen && (
         <ProductPreviewModal
           item={item}
           status={status}
           isOverdue={isOverdue}
-          rentedText={rentedText(item, isOverdue)}
+          rentedText={rentedText(item, isOverdue, rentalDates)}
+          nextFree={nextFree}
+          days={days}
           owner={owner}
           chatHref={chatHref}
           onClose={() => setPreviewOpen(false)}

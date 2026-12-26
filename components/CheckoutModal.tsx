@@ -10,12 +10,16 @@ import Modal from "@/components/ui/Modal";
 import EscrowTimeline from "@/components/ui/EscrowTimeline";
 import { api, ApiRequestError, errorMessage, useServerConfig } from "@/lib/api";
 import { payWithRazorpay } from "@/lib/razorpayCheckout";
-import { DEFAULT_MAX_DAYS, DISPUTE_WINDOW_HOURS, LATE_GRACE_HOURS, PLATFORM_FEE, minOfferFor, quote } from "@/lib/config";
+import { DEFAULT_MAX_DAYS, DISPUTE_WINDOW_HOURS, LATE_GRACE_HOURS, PLATFORM_FEE, minOfferFor, quote, depositFor, COSTLY_ITEM_VALUE, type TrustLevel } from "@/lib/config";
+import RentalCalendar, { CalendarLegend, DateBoxes, type DateSelection } from "@/components/ui/RentalCalendar";
+import { addDays, daysBetween, daysLabel, firstFree, isFree, longDay, rangeLabel, today } from "@/lib/dates";
+import { useNow } from "@/lib/useNow";
 
 type FlowState = "confirm" | "processing" | "success" | "otp";
 
 export default function CheckoutModal() {
-  const { user, checkoutItem, setCheckoutItem, showToast, sendMessage, refreshItems } = useApp();
+  const { user, checkoutItem, setCheckoutItem, showToast, sendMessage, refreshItems, items, rentalDates } = useApp();
+  const now = useNow();
   const owner = useIdentity(checkoutItem?.owner_id, !!user);
   const item = checkoutItem;
   const router = useRouter();
@@ -24,7 +28,9 @@ export default function CheckoutModal() {
   const [flow, setFlow] = useState<FlowState>("confirm");
   // null until the renter picks a method themselves; until then we use the one that can actually pay
   const [pickedMethod, setMethod] = useState<"wallet" | "razorpay" | null>(null);
-  const [days, setDays] = useState(1);
+  const [dates, setDates] = useState<DateSelection>({ start: null, end: null });
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [level, setLevel] = useState<TrustLevel>("ok");
   const [otp, setOtp] = useState("");
   const [renterBalance, setRenterBalance] = useState<number>(0);
   const [balanceLoaded, setBalanceLoaded] = useState(false);
@@ -34,18 +40,32 @@ export default function CheckoutModal() {
   const [offeredRent, setOfferedRent] = useState<number>(0);
 
   // Reset the flow whenever a different item is opened (adjusting state during render)
+  const booked = items.find((i) => i.id === item?.id)?.booked ?? item?.booked;
+  const maxAllowedDays = item?.max_days || DEFAULT_MAX_DAYS;
   const [prevItem, setPrevItem] = useState<typeof item>(null);
   if (item !== prevItem) {
     setPrevItem(item);
     if (item) {
       setFlow("confirm");
       setMethod(null);
-      setDays(1);
+      // The dates chosen above the listings if they work for this item, otherwise its first free day
+      const wanted = rentalDates && daysBetween(rentalDates.start, rentalDates.end) <= maxAllowedDays && isFree(booked, rentalDates.start, rentalDates.end) ? rentalDates : null;
+      const free = wanted ? null : firstFree(booked, 1, today(now));
+      setDates(wanted ?? { start: free, end: free && addDays(free, 1) });
+      setShowCalendar(false);
       setOtp("");
       setIsNegotiating(false);
       setOfferedRent(item.dailyRent);
     }
   }
+
+  // Booked days may have changed since the page loaded, and low-rated renters pay more for costly items
+  const itemId = item?.id;
+  useEffect(() => {
+    if (!user || !itemId) return;
+    void refreshItems();
+    api<{ level: TrustLevel }>("/api/account/limits").then((r) => setLevel(r.level), () => setLevel("ok"));
+  }, [user, itemId, refreshItems]);
 
   // Wallet balance is private: read through a function that only returns the caller's own balance
   useEffect(() => {
@@ -60,8 +80,15 @@ export default function CheckoutModal() {
     fetchBalance();
   }, [user, item]);
 
+  const days = dates.start && dates.end ? daysBetween(dates.start, dates.end) : 0;
+  // Someone else may have booked these days while this was open
+  const clash = !!dates.start && !!dates.end && !isFree(booked, dates.start, dates.end);
+  const costly = (item?.item_value ?? 0) >= COSTLY_ITEM_VALUE;
+  const blocked = costly && level === "blocked";
+  const deposit = item ? depositFor(item, level) : 0;
+  const ready = days > 0 && !clash && !blocked;
   const activeRent = isNegotiating ? offeredRent : item?.dailyRent ?? 0;
-  const { rent: totalRent, total: totalBlocked } = quote(activeRent, days, item?.deposit);
+  const { rent: totalRent, total: totalBlocked } = quote(activeRent, days, deposit);
 
   // Display-only check; the server re-checks the balance atomically when debiting
   const hasInsufficientBalance = renterBalance < totalBlocked;
@@ -72,17 +99,23 @@ export default function CheckoutModal() {
 
   if (!item) return null;
 
+  const period = dates.start && dates.end ? `${rangeLabel(dates.start, dates.end)} (${daysLabel(days)})` : "";
+
   const notifyOwnerOfBooking = (paidVia: string) =>
     sendMessage(
-      `🚀 NEW BOOKING: ${item.title}\nDays: ${days} day(s)\nPaid via: ${paidVia}\n\nThe renter will share a 4-digit handover OTP when you meet. Verify it from your Wallet page before handing over the item.`,
+      `🚀 NEW BOOKING: ${item.title}\nDates: ${period}\nPaid via: ${paidVia}\n\nThe renter will share a 4-digit handover OTP when you meet. Verify it from your Wallet page before handing over the item. Set a time and place to meet there too.`,
       item.owner_id!
     ).catch(() => {});
 
   // The listing changed under us: reload the catalogue so the renter sees the current price
   const handleBookingError = (err: unknown) => {
     showToast({ message: errorMessage(err, "Payment failed."), type: "error" });
-    const stale = err instanceof ApiRequestError && ["PRICE_CHANGED", "ITEM_UNAVAILABLE", "ITEM_NOT_FOUND"].includes(err.code || "");
-    if (stale) {
+    const code = err instanceof ApiRequestError ? err.code || "" : "";
+    if (["ITEM_UNAVAILABLE", "DATES_PASSED", "INVALID_DATES"].includes(code)) {
+      void refreshItems(); // the calendar then shows the newly booked days
+      setShowCalendar(true);
+      setFlow("confirm");
+    } else if (["PRICE_CHANGED", "ITEM_NOT_FOUND"].includes(code)) {
       void refreshItems();
       setCheckoutItem(null);
     } else setFlow("confirm");
@@ -94,22 +127,24 @@ export default function CheckoutModal() {
       return;
     }
 
+    if (!ready || !dates.start) return;
+    const startDate = dates.start;
+
     // 🔥 IF NEGOTIATING -> SEND OFFER TO OWNER (validated & priced on the server)
     if (isNegotiating) {
       setFlow("processing");
       try {
         const res = await api<{ totalAmount: number }>("/api/offers", {
-          body: { itemId: item.id, days, offeredPrice: offeredRent },
+          body: { itemId: item.id, days, startDate, offeredPrice: offeredRent },
         });
-        const offerMsg = `🤝 NEW OFFER: ${item.title}\nDays: ${days}\n\nMy Offer: ₹${offeredRent}/day (Original: ₹${item.dailyRent})\nTotal: ₹${res.totalAmount}\n\nCan we finalize this? Please review my offer!`;
+        const offerMsg = `🤝 NEW OFFER: ${item.title}\nDates: ${period}\n\nMy Offer: ₹${offeredRent}/day (Original: ₹${item.dailyRent})\nTotal: ₹${res.totalAmount}\n\nCan we finalize this? Please review my offer!`;
         await sendMessage(offerMsg, item.owner_id);
 
         showToast({ message: "Offer Sent Successfully!", type: "success" });
         setCheckoutItem(null);
         router.push(`/chat?newUserId=${item.owner_id}&newUserName=${encodeURIComponent(owner?.name || "Owner")}`);
       } catch (err) {
-        showToast({ message: errorMessage(err, "Failed to send offer."), type: "error" });
-        setFlow("confirm");
+        handleBookingError(err);
       }
       return;
     }
@@ -121,7 +156,7 @@ export default function CheckoutModal() {
       }
       setFlow("processing");
       try {
-        const res = await api<{ otp: string }>("/api/rentals/checkout", { body: { itemId: item.id, days, expectedTotal: totalBlocked } });
+        const res = await api<{ otp: string }>("/api/rentals/checkout", { body: { itemId: item.id, days, startDate, expectedTotal: totalBlocked } });
         await notifyOwnerOfBooking("WALLET");
         showSuccess(res.otp);
       } catch (err) {
@@ -134,7 +169,7 @@ export default function CheckoutModal() {
     setFlow("processing");
     try {
       const result = await payWithRazorpay(
-        { kind: "checkout", itemId: item.id, days, expectedTotal: totalBlocked },
+        { kind: "checkout", itemId: item.id, days, startDate, expectedTotal: totalBlocked },
         { name: user.name, email: user.email }
       );
       if (result.status === "finalize_failed") {
@@ -175,7 +210,6 @@ export default function CheckoutModal() {
     if (flow === "otp" || flow === "success") void refreshItems();
   };
 
-  const maxAllowedDays = item.max_days || DEFAULT_MAX_DAYS;
   const minOfferLimit = minOfferFor(item.dailyRent);
 
   const handleGoToMessages = () => {
@@ -206,28 +240,26 @@ export default function CheckoutModal() {
             </div>
           </div>
 
-          {/* Days stepper */}
-          <div className="surface flex items-center justify-between p-2">
-            <button
-              onClick={() => setDays((prev) => Math.max(1, prev - 1))}
-              disabled={days <= 1}
-              aria-label="Fewer days"
-              className="btn-outline h-11 w-11 p-0 text-lg"
-            >
-              −
-            </button>
-            <div className="flex flex-col items-center" aria-live="polite">
-              <span className="font-display text-2xl font-bold text-foreground">{days}</span>
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{days === 1 ? "Day" : "Days"}</span>
+          {/* Dates */}
+          <div className="space-y-3">
+            <DateBoxes value={dates} format={longDay} />
+            {clash && <p role="alert" className="text-xs font-medium text-destructive-text">Someone just booked these days. Pick other dates.</p>}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                {days ? `You pay for ${daysLabel(days)}. Return it by the end of ${longDay(dates.end!)}.` : `Up to ${daysLabel(maxAllowedDays)}.`}
+              </p>
+              <button type="button" onClick={() => setShowCalendar(!showCalendar)} aria-expanded={showCalendar} className="btn-outline shrink-0 px-3 py-2 text-xs">
+                {showCalendar ? "Hide calendar" : "Change dates"}
+              </button>
             </div>
-            <button
-              onClick={() => setDays((prev) => Math.min(maxAllowedDays, prev + 1))}
-              disabled={days >= maxAllowedDays}
-              aria-label="More days"
-              className="btn-primary h-11 w-11 p-0 text-lg"
-            >
-              +
-            </button>
+            {showCalendar && (
+              <div className="surface space-y-3 p-3">
+                <CalendarLegend />
+                <div className="max-h-80 overflow-y-auto overscroll-contain px-0.5 py-1">
+                  <RentalCalendar value={dates} onChange={setDates} today={today(now)} booked={booked} maxDays={maxAllowedDays} />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 🔥 NEGOTIATION SLIDER */}
@@ -270,7 +302,7 @@ export default function CheckoutModal() {
           {/* 🔥 DETAILED BILL BREAKDOWN */}
           <dl className="surface-muted space-y-2 rounded-xl p-4 text-sm">
             <div className="flex justify-between text-muted-foreground">
-              <dt>Rent (₹{activeRent} × {days} {days === 1 ? "day" : "days"})</dt>
+              <dt>Rent (₹{activeRent} × {daysLabel(days)})</dt>
               <dd className="font-medium text-foreground">₹{totalRent.toLocaleString()}</dd>
             </div>
             <div className="flex items-center justify-between text-muted-foreground">
@@ -280,7 +312,7 @@ export default function CheckoutModal() {
                   <Lock className="h-2.5 w-2.5" /> Held · Refundable
                 </span>
               </dt>
-              <dd className="font-medium text-foreground">₹{item.deposit.toLocaleString()}</dd>
+              <dd className="font-medium text-foreground">₹{deposit.toLocaleString()}</dd>
             </div>
             <div className="flex justify-between text-muted-foreground">
               <dt>Platform Fee</dt>
@@ -325,7 +357,16 @@ export default function CheckoutModal() {
           </div>
           )}
 
-          {isWalletLow && (
+          {costly && level !== "ok" && (
+            <p role="alert" className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-xs font-medium text-warning-foreground">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+              {blocked
+                ? `Your rating or past disputes stop you from renting items worth ₹${COSTLY_ITEM_VALUE.toLocaleString()} or more. You can ask an admin to review this from your Wallet page.`
+                : "The deposit is doubled for this item because of your rating. It is still refundable."}
+            </p>
+          )}
+
+          {isWalletLow && ready && (
             <p role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive-text">
               <AlertCircle className="h-4 w-4 shrink-0" />
               Wallet balance is ₹{(totalBlocked - renterBalance).toLocaleString()} short.{razorpayAvailable ? " Top up or pay via Razorpay." : " Top up your wallet to continue."}
@@ -335,11 +376,11 @@ export default function CheckoutModal() {
           {/* 🔥 DYNAMIC MAIN BUTTON */}
           <button
             onClick={handleProceed}
-            disabled={isWalletLow}
+            disabled={isWalletLow || !ready}
             className="btn-primary w-full rounded-xl py-3.5 text-base"
           >
-            {!isNegotiating && !isWalletLow && <Lock className="h-4 w-4" />}
-            {isWalletLow ? "Low Wallet Balance" : isNegotiating ? "Send Offer to Owner" : method === "wallet" ? `Pay ₹${totalBlocked.toLocaleString()} from Wallet` : "Pay via Razorpay"}
+            {ready && !isNegotiating && !isWalletLow && <Lock className="h-4 w-4" />}
+            {blocked ? "You can't rent this item" : clash ? "Pick other dates" : !days ? "Pick your dates" : isWalletLow ? "Low Wallet Balance" : isNegotiating ? "Send Offer to Owner" : method === "wallet" ? `Pay ₹${totalBlocked.toLocaleString()} from Wallet` : "Pay via Razorpay"}
           </button>
           {/* What happens next — the handover mechanism, before money moves */}
           <p className="flex items-start gap-2 text-pretty text-xs leading-relaxed text-muted-foreground">
@@ -349,7 +390,7 @@ export default function CheckoutModal() {
             ) : (
               <span>
                 Next, you get a 4-digit code. Give it to the owner only when you have the item in front of you. Cancel any time before that for a full
-                refund. Your deposit comes back when the owner confirms the return, or {DISPUTE_WINDOW_HOURS} hours after your return photo. Returning
+                refund. If you never collect it, you get the full amount back after the last day. Your deposit comes back when the owner confirms the return, or {DISPUTE_WINDOW_HOURS} hours after your return photo. Returning
                 over {LATE_GRACE_HOURS} hours late costs one day&apos;s rent per late day.
               </span>
             )}
@@ -384,7 +425,7 @@ export default function CheckoutModal() {
 
           <div>
             <h3 className="mb-1 font-display text-xl font-bold text-foreground">You&apos;re all set 🎉</h3>
-            <p className="text-sm text-muted-foreground">Share this OTP with the owner when you meet to collect your gear.</p>
+            <p className="text-sm text-muted-foreground">Booked for {period}. Share this OTP with the owner when you meet to collect your gear.</p>
           </div>
 
           <div className="relative w-full rounded-2xl border border-primary/20 bg-secondary px-6 py-6">
@@ -411,7 +452,7 @@ export default function CheckoutModal() {
               }}
               className="btn-outline rounded-xl py-3.5"
             >
-              Open wallet
+              Set a meeting
             </button>
             <button onClick={handleGoToMessages} className="btn-primary rounded-xl py-3.5">
               Message owner

@@ -8,6 +8,7 @@ import { useApp } from "@/context/AppContext";
 import { supabase } from "@/lib/supabaseClient";
 import { RENTAL_COLUMNS } from "@/lib/columns";
 import { useNow } from "@/lib/useNow";
+import { formatMeeting, longDay, today } from "@/lib/dates";
 import { DAY, autoRefundAt, canConfirmCondition, formatDue, isOverdue, lateFee, rentalTitle, type Rental } from "@/lib/rental";
 
 interface Reminder {
@@ -24,6 +25,18 @@ export function reminderFor(r: Rental, userId: string, now: number): Reminder | 
   const name = rentalTitle(r);
   const isOwner = r.owner_id === userId;
   const due = r.expected_return_at;
+
+  // Before the handover: meetings and pickup days
+  if (!r.before_image && !r.after_image && r.start_date && r.end_date) {
+    const at = r.meet_at ? Date.parse(r.meet_at) : NaN;
+    if (r.meet_status === "proposed" && r.meet_by !== userId && at > now)
+      return { key: `${r.id}:meet:${r.meet_at}`, urgent: false, title: "Meeting suggested", body: `${name}: ${formatMeeting(r.meet_at!)}, ${r.meet_place}. Accept it or suggest another time.` };
+    if (r.meet_status === "agreed" && at > now && at - now < DAY)
+      return { key: `${r.id}:meet-soon:${r.meet_at}`, urgent: false, title: `Handover: ${name}`, body: `${formatMeeting(r.meet_at!)}, ${r.meet_place}.${isOwner ? "" : " Bring your 4-digit code."}` };
+    if (r.meet_status !== "agreed" && r.start_date <= today(now + DAY))
+      return { key: `${r.id}:pickup`, urgent: false, title: `Set a meeting for ${name}`, body: `The booking runs until ${longDay(r.end_date)}. If it isn't handed over by then, it's cancelled and refunded.` };
+    return null;
+  }
 
   if (isOwner) {
     if (r.returned_at && r.after_image)
