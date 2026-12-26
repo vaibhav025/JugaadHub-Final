@@ -71,6 +71,29 @@ test.describe("public pages", () => {
     await expect(dialog).toBeHidden();
   });
 
+  test("picking dates in the calendar changes the prices, by mouse and keyboard", async ({ page }) => {
+    await page.goto("/");
+    const open = page.getByRole("button", { name: /^Rent for:/ });
+    const hasListings = await open.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    test.skip(!hasListings, "no listings in this database");
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "Select rental dates" });
+    await expect(dialog.getByRole("button", { name: "Pick the first day" })).toBeDisabled();
+    await dialog.getByRole("button", { name: /, today/ }).click();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByText(/You pay for 2 days/)).toBeVisible();
+    // The button fades in from its disabled look; measure contrast once it has settled.
+    await expect(dialog.getByRole("button", { name: "Show gear for 2 days" })).toHaveCSS("opacity", "1");
+    expect(await seriousViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Show gear for 2 days" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(open).toContainText("2 days");
+    await page.getByRole("button", { name: "Clear dates" }).click();
+    await expect(open).toContainText("Select dates");
+  });
+
   test("footer links reach every legal page", async ({ page }) => {
     await page.goto("/");
     const footer = page.getByRole("contentinfo");
@@ -121,6 +144,10 @@ test.describe("security", () => {
       request.post("/api/chat", { data: { userMessage: "hi" } }),
       request.get("/api/account/export"),
       request.get("/api/account/role"),
+      request.get("/api/account/limits"),
+      request.get(`/api/reviews?user=${id}`),
+      request.patch(`/api/items/${id}`, { data: { itemValue: 1, deposit: 0 } }),
+      request.post(`/api/rentals/${id}/actions`, { data: { action: "review", stars: 5 } }),
       request.post("/api/profiles", { data: { ids: [id] } }),
     ];
     for (const res of await Promise.all(calls)) expect(res.status(), res.url()).toBe(401);

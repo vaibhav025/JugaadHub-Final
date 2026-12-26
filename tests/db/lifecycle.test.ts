@@ -1,4 +1,4 @@
-// Applies both migrations to an in-process Postgres and exercises the rental lifecycle rules.
+// Applies the migrations to an in-process Postgres and exercises the rental lifecycle rules.
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "fs";
@@ -7,6 +7,7 @@ import path from "path";
 const read = (f: string) => readFileSync(path.resolve(__dirname, "../..", f), "utf8");
 const M1 = read("supabase/migrations/20261015000000_security_hardening.sql");
 const M2 = read("supabase/migrations/20261226000000_rental_lifecycle.sql");
+const M3 = read("supabase/migrations/20261227000000_bookings_meetings_reviews.sql");
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const RENTER = "22222222-2222-4222-8222-222222222222";
 const ADMIN = "33333333-3333-4333-8333-333333333333";
@@ -40,11 +41,12 @@ beforeAll(async () => {
   await db.exec(`insert into rentals (id,product_id,renter_id,owner_id,rental_days,total_rent,deposit,total_amount,status,offer_status,before_image,after_image,started_at,expected_return_at)
     values ('${LEGACY}','${ITEM}','${RENTER}','${OWNER}',2,100,100,209,'active','none','b','a',now()-interval '60 days',now()-interval '58 days')`);
   await db.exec(M2);
+  await db.exec(M3);
 }, 60_000);
 
 const reset = () =>
   db.exec(`delete from messages; delete from dues; delete from withdrawals; delete from wallet_transactions; delete from payments;
-    delete from item_reports; delete from rentals; delete from items; delete from profiles; delete from auth.users; ${users}`);
+    delete from item_reports; delete from reviews; delete from trust_overrides; delete from rentals; delete from items; delete from profiles; delete from auth.users; ${users}`);
 const book = async (days = 2, total = 50 * days + 109, method = "wallet") =>
   (await q("select id from jh_checkout($1,$2,$3,$4,'4821','R',$5)", [RENTER, ITEM, days, method, total]))[0].id as string;
 const handover = async (id: string) => {
@@ -66,6 +68,7 @@ describe("legacy rentals", () => {
   });
   it("re-applying the migration changes nothing", async () => {
     await db.exec(M2);
+    await db.exec(M3);
     expect((await q("select count(*)::int c from pg_proc where proname='jh_checkout'"))[0].c).toBe(1);
   });
 });
@@ -215,6 +218,227 @@ describe("late returns", () => {
   });
 });
 
+describe("booking by date", () => {
+  beforeEach(reset);
+  // Days from today, India time, as YYYY-MM-DD
+  const day = async (n: number) => (await q("select (jh_today() + $1::int)::text d", [n]))[0].d as string;
+  const bookFrom = async (n: number, days = 1, renter = RENTER) =>
+    (await q("select id from jh_checkout($1,$2,$3,'wallet','4821','R',$4,$5::date)", [renter, ITEM, days, 50 * days + 109, await day(n)]))[0].id as string;
+  const dates = async (id: string) => (await q("select (start_date - jh_today()) s, (end_date - jh_today()) e from rentals where id=$1", [id]))[0];
+  /** Moves a booking so its first day is n days from today. */
+  const shift = (id: string, n: number) =>
+    q("update rentals set start_date = jh_today() + $2::int, end_date = jh_today() + $2::int + rental_days where id=$1", [id, n]);
+
+  it("28 to 29 is one paid day; the days around it stay free", async () => {
+    const id = await bookFrom(2);
+    expect(await dates(id)).toEqual({ s: 2, e: 3 });
+    expect(await available()).toBe(true); // still on the shelf until the handover
+    await expect(bookFrom(3)).rejects.toThrow(/ITEM_UNAVAILABLE/);
+    await expect(bookFrom(1)).rejects.toThrow(/ITEM_UNAVAILABLE/); // would come back on the 28th
+    await bookFrom(0);
+    await bookFrom(4);
+    expect(await as("anon", null, "select (start_date - jh.t) s from jh_booked_ranges(), (select current_date t) jh")).toHaveLength(3);
+  });
+
+  it("refuses past days and days too far ahead", async () => {
+    await expect(bookFrom(-1)).rejects.toThrow(/DATES_PASSED/);
+    await expect(bookFrom(91)).rejects.toThrow(/INVALID_DATES/);
+  });
+
+  it("the code works only on the booked days, and the item is due at the end of the last one", async () => {
+    const id = await bookFrom(2);
+    expect((await q("select jh_verify_handover_otp($1,$2,'4821') v", [OWNER, id]))[0].v).toBe("TOO_EARLY");
+    await shift(id, 0);
+    await handover(id);
+    expect(await available()).toBe(false);
+    const [r] = await q("select to_char(expected_return_at at time zone 'Asia/Kolkata','HH24:MI') t, (expected_return_at at time zone 'Asia/Kolkata')::date - jh_today() d from rentals where id=$1", [id]);
+    expect(r).toEqual({ t: "23:59", d: 1 });
+    await q("select jh_record_return($1,$2,'a')", [RENTER, id]);
+    expect(await available()).toBe(true);
+  });
+
+  it("a late item can't be handed to the next renter, who can still cancel for a full refund", async () => {
+    const first = await book();
+    await handover(first);
+    const next = await bookFrom(4);
+    await shift(first, -3);
+    await shift(next, 0);
+    await q("select jh_verify_handover_otp($1,$2,'4821')", [OWNER, next]);
+    await expect(q("select jh_record_handover($1,$2,'b')", [OWNER, next])).rejects.toThrow(/ITEM_NOT_BACK/);
+    await q("update rentals set otp_verified_at = null where id=$1", [next]);
+    const before = await bal(RENTER);
+    await q("select jh_cancel_booking($1,$2)", [RENTER, next]);
+    expect(await bal(RENTER)).toBe(before + 159);
+    expect(await available()).toBe(false);
+  });
+
+  it("nobody picked it up: full refund after the last day, once", async () => {
+    const id = await bookFrom(0);
+    await q("select jh_auto_settle()");
+    expect((await rental(id)).status).toBe("active");
+    await shift(id, -2);
+    await q("select jh_auto_settle()");
+    await q("select jh_auto_settle()");
+    expect(await rental(id)).toMatchObject({ status: "cancelled", cancelled_by: null });
+    expect(await bal(RENTER)).toBe(1000);
+  });
+
+  it("extra days can't run into the next booking", async () => {
+    const id = await book();
+    await handover(id);
+    await bookFrom(4);
+    await expect(q("select jh_extension($1,$2,'request',2)", [RENTER, id])).rejects.toThrow(/DAYS_TAKEN/);
+    await q("select jh_extension($1,$2,'request',1)", [RENTER, id]);
+    await q("select jh_extension($1,$2,'approve')", [OWNER, id]);
+    await q("select jh_extension($1,$2,'pay')", [RENTER, id]);
+    expect(await dates(id)).toEqual({ s: 0, e: 3 });
+  });
+
+  it("an offer keeps its dates, and lapses once they pass", async () => {
+    const offer = async (n: number) => (await q(`insert into rentals (product_id,renter_id,owner_id,rental_days,offered_price,deposit,total_rent,total_amount,status,offer_status,start_date,end_date)
+      values ($1,$2,$3,1,40,100,40,149,'pending_payment','accepted',jh_today()+$4::int,jh_today()+$4::int+1) returning id`, [ITEM, RENTER, OWNER, n]))[0].id as string;
+    const id = await offer(5);
+    await q("select jh_pay_offer($1,$2,'wallet','1',149)", [RENTER, id]);
+    expect(await dates(id)).toEqual({ s: 5, e: 6 });
+    const taken = await offer(6);
+    await expect(q("select jh_pay_offer($1,$2,'wallet','1',149)", [RENTER, taken])).rejects.toThrow(/ITEM_UNAVAILABLE/);
+    const past = await offer(-1);
+    await expect(q("select jh_pay_offer($1,$2,'wallet','1',149)", [RENTER, past])).rejects.toThrow(/DATES_PASSED/);
+    await q("select jh_auto_settle()");
+    expect((await rental(past)).offer_status).toBe("expired");
+    expect((await rental(taken)).offer_status).toBe("accepted");
+  });
+
+  it("the live app's call without a date still books from today", async () => {
+    expect(await dates(await book())).toEqual({ s: 0, e: 2 });
+  });
+});
+
+describe("handover meeting", () => {
+  beforeEach(reset);
+  const propose = (user: string, id: string, hours: number, place = "USICT library gate") =>
+    q("select jh_meeting($1,$2,'propose',now() + make_interval(hours => $3::int),$4)", [user, id, hours, place]);
+  const accept = (user: string, id: string) =>
+    q("select jh_meeting($1,$2,'accept',(select meet_at from rentals where id=$2),(select meet_place from rentals where id=$2))", [user, id]);
+
+  it("one suggests, only the other accepts, and a new suggestion needs a new yes", async () => {
+    const id = await book(3, 259);
+    await propose(RENTER, id, 24);
+    await expect(accept(RENTER, id)).rejects.toThrow(/INVALID_STATE/);
+    await expect(accept(ADMIN, id)).rejects.toThrow(/FORBIDDEN/);
+    await expect(q("select jh_meeting($1,$2,'accept',now(),'Somewhere else')", [OWNER, id])).rejects.toThrow(/MEETING_CHANGED/);
+    await accept(OWNER, id);
+    expect((await rental(id)).meet_status).toBe("agreed");
+    await propose(OWNER, id, 25, "Block C canteen");
+    expect(await rental(id)).toMatchObject({ meet_status: "proposed", meet_by: OWNER, meet_place: "Block C canteen" });
+  });
+
+  it("must be a real place, in the future and on a booked day", async () => {
+    const id = await book(3, 259);
+    await expect(propose(RENTER, id, 24, " x ")).rejects.toThrow(/INVALID_PLACE/);
+    await expect(propose(RENTER, id, -1)).rejects.toThrow(/INVALID_MEETING/);
+    await expect(propose(RENTER, id, 24 * 6)).rejects.toThrow(/INVALID_MEETING/);
+    await handover(id);
+    await expect(propose(RENTER, id, 24)).rejects.toThrow(/INVALID_STATE/);
+  });
+});
+
+describe("reviews and limits", () => {
+  beforeEach(reset);
+  const finish = async () => {
+    const id = await book();
+    await handover(id);
+    await q("select jh_settle_rental($1,$2)", [OWNER, id]);
+    return id;
+  };
+  const review = (user: string, id: string, stars: number, text = "") => q("select jh_add_review($1,$2,$3,$4)", [user, id, stars, text]);
+  const ratings = async (id: string) => (await q("select * from jh_ratings(array[$1::uuid])", [id]))[0];
+  /** Past renter reviews that are already visible. */
+  const seed = (stars: number[]) => Promise.all(stars.map((s) =>
+    q("insert into reviews (rental_id,reviewer_id,reviewee_id,role,stars,visible_at) values (gen_random_uuid(),$1,$2,'renter',$3,now())", [OWNER, RENTER, s])));
+  const costly = () => q("update items set item_value=5000, deposit=1000 where id=$1", [ITEM]);
+  const deposit = async () => (await q("select jh_booking_deposit($1,$2) d", [RENTER, ITEM]))[0].d;
+
+  it("stay hidden until both are written", async () => {
+    const id = await finish();
+    await review(OWNER, id, 2, "Came back dirty");
+    expect((await ratings(RENTER)).renter_reviews).toBe(0);
+    expect(await as("authenticated", RENTER, "select id from reviews")).toHaveLength(0);
+    expect(await as("authenticated", OWNER, "select id from reviews")).toHaveLength(1);
+    await expect(review(OWNER, id, 5)).rejects.toThrow(/ALREADY_REVIEWED/);
+    await review(RENTER, id, 5);
+    expect(await ratings(RENTER)).toMatchObject({ renter_reviews: 1, renter_stars: "2.0" });
+    expect(await ratings(OWNER)).toMatchObject({ owner_reviews: 1, owner_stars: "5.0" });
+  });
+
+  it("appear after 7 days if only one was written, and can't be written any more", async () => {
+    const id = await finish();
+    await q("update rentals set completed_at = now() - interval '6 days 23 hours' where id=$1", [id]);
+    await review(OWNER, id, 4);
+    await q("update reviews set visible_at = visible_at - interval '2 hours'");
+    await q("update rentals set completed_at = now() - interval '8 days' where id=$1", [id]);
+    expect((await ratings(RENTER)).renter_reviews).toBe(1);
+    await expect(review(RENTER, id, 1)).rejects.toThrow(/REVIEW_CLOSED/);
+  });
+
+  it("only the two people of a finished rental can review", async () => {
+    const id = await book();
+    await expect(review(RENTER, id, 5)).rejects.toThrow(/INVALID_STATE/);
+    await expect(review(ADMIN, id, 5)).rejects.toThrow(/FORBIDDEN/);
+    await q("select jh_cancel_booking($1,$2)", [RENTER, id]);
+    await expect(review(RENTER, id, 5)).rejects.toThrow(/INVALID_STATE/);
+    await expect(review(RENTER, await finish(), 6)).rejects.toThrow(/INVALID_STARS/);
+  });
+
+  it("costly items: new renters pay the normal deposit, low-rated ones double, very low ones are refused", async () => {
+    await costly();
+    expect(await deposit()).toBe(1000);
+    await seed([1, 1]);
+    expect(await deposit()).toBe(1000); // fewer than 3 reviews
+    await seed([5]);
+    await expect(deposit()).rejects.toThrow(/TRUST_BLOCKED/); // 2.33
+    await seed([5]);
+    expect(await deposit()).toBe(2000); // 3.0
+    await q("select jh_wallet_credit($1,2000)", [RENTER]);
+    await expect(book(1, 1059)).rejects.toThrow(/PRICE_CHANGED/);
+    await book(1, 2059);
+    await seed([5, 5, 5]);
+    expect(await deposit()).toBe(1000);
+  });
+
+  it("limits don't touch cheap items, hidden reviews don't count, and an admin can clear them", async () => {
+    await seed([1, 1, 1]);
+    expect(await deposit()).toBe(100);
+    await costly();
+    await expect(deposit()).rejects.toThrow(/TRUST_BLOCKED/);
+    await q("update reviews set hidden = true");
+    expect(await deposit()).toBe(1000);
+    await q("update reviews set hidden = false");
+    await expect(q("select jh_clear_limits($1,$2)", [OWNER, RENTER])).rejects.toThrow(/FORBIDDEN/);
+    await q("select jh_clear_limits($1,$2)", [ADMIN, RENTER]);
+    expect(await deposit()).toBe(1000);
+  });
+
+  it("two lost damage disputes block costly items and show on the record", async () => {
+    for (let i = 0; i < 2; i++) {
+      const id = await book(1, 159);
+      await handover(id);
+      await q("select jh_record_return($1,$2,'a')", [RENTER, id]);
+      await q("select jh_open_dispute($1,$2,'Lens came back scratched')", [OWNER, id]);
+      await q("select jh_resolve_dispute($1,$2,10,false,'scratch')", [ADMIN, id]);
+    }
+    await costly();
+    await expect(deposit()).rejects.toThrow(/TRUST_BLOCKED/);
+    expect(await ratings(RENTER)).toMatchObject({ lost_disputes: 2, late_returns: 0, unpaid_fees: false });
+  });
+
+  it("browsers can't write reviews or call the review functions", async () => {
+    await expect(as("authenticated", RENTER, "delete from reviews")).rejects.toThrow(/permission denied/);
+    await expect(as("authenticated", RENTER, "select jh_trust_level($1)", [OWNER])).rejects.toThrow(/permission denied/);
+    await expect(as("authenticated", RENTER, "select user_id from trust_overrides")).rejects.toThrow(/permission denied/);
+  });
+});
+
 describe("payments", () => {
   beforeEach(reset);
   const pay = (paise: number, ctx: object) =>
@@ -235,6 +459,13 @@ describe("payments", () => {
     expect(await fin(15900)).toMatchObject({ status: "paid" });
     expect(await fin(15900)).toMatchObject({ alreadyProcessed: true });
     expect((await q("select count(*)::int c from rentals"))[0].c).toBe(1);
+  });
+
+  it("an online payment books the chosen day", async () => {
+    const [{ d }] = await q("select (jh_today()+5)::text d");
+    await pay(15900, { itemId: ITEM, days: 1, startDate: d });
+    expect(await fin(15900)).toMatchObject({ status: "paid" });
+    expect((await q("select start_date::text s from rentals"))[0].s).toBe(d);
   });
 
   it("the ledger always explains the balance", async () => {

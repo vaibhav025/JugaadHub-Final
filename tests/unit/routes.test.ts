@@ -133,12 +133,14 @@ describe("negotiation turn-taking", () => {
     expect(update.ops).toContainEqual(["eq", ["offer_status", "pending"]]);
   });
 
-  it("doesn't accept an offer while the item is rented out", async () => {
+  it("doesn't accept an offer whose days were booked meanwhile", async () => {
     const { POST } = await import("@/app/api/offers/[id]/respond/route");
     fake.signIn(OWNER);
     fake.queue("rentals", { data: pendingOffer, error: null });
-    fake.queue("items", { data: { is_available: false, archived_at: null }, error: null });
+    fake.queue("items", { data: { archived_at: null }, error: null });
+    fake.rpcResult("jh_check_dates", { data: null, error: { message: "ITEM_UNAVAILABLE" } });
     expect((await POST(post({ action: "accept" }), params(RENTAL_ID))).status).toBe(409);
+    expect(fake.rpcCalls[0].args).toMatchObject({ p_exclude: RENTAL_ID });
     expect(fake.calls.some((c) => c.ops.some(([op]) => op === "update"))).toBe(false);
   });
 
@@ -372,6 +374,85 @@ describe("daily settlement job", () => {
     expect(fake.rpcCalls).toHaveLength(0);
     fake.rpcResult("jh_auto_settle", { data: 2, error: null });
     expect(await (await run("Bearer s3cret")).json()).toEqual({ settled: 2 });
+  });
+});
+
+describe("booking by date", () => {
+  const listing = { id: ITEM_ID, title: "DSLR", owner_id: OWNER.id, dailyRent: 50, deposit: 1000, max_days: 10, archived_at: null };
+
+  it("passes the first day to the database and refuses anything that isn't a date", async () => {
+    const { POST } = await import("@/app/api/rentals/checkout/route");
+    fake.signIn(RENTER);
+    fake.rpcResult("jh_checkout", { data: { id: RENTAL_ID, total_amount: 159, total_rent: 50 }, error: null });
+    expect((await POST(post({ itemId: ITEM_ID, days: 1, startDate: "2026-12-28", expectedTotal: 159 }))).status).toBe(200);
+    expect(fake.rpcCalls[0].args).toMatchObject({ p_start: "2026-12-28" });
+    expect((await POST(post({ itemId: ITEM_ID, days: 1, startDate: "2026-02-31", expectedTotal: 159 }))).status).toBe(400);
+  });
+
+  it("an offer stores its days and the deposit this renter has to pay", async () => {
+    const { POST } = await import("@/app/api/offers/route");
+    fake.signIn(RENTER);
+    fake.queue("items", { data: listing, error: null });
+    fake.queue("rentals", { data: [], error: null }, { data: { id: RENTAL_ID }, error: null });
+    fake.rpcResult("jh_check_dates", { data: "2026-12-30", error: null });
+    fake.rpcResult("jh_booking_deposit", { data: 2000, error: null });
+    expect((await POST(post({ itemId: ITEM_ID, days: 2, startDate: "2026-12-28", offeredPrice: 40 }))).status).toBe(200);
+    const insert = fake.calls.flatMap((c) => c.ops).find(([op]) => op === "insert")![1][0];
+    expect(insert).toMatchObject({ start_date: "2026-12-28", end_date: "2026-12-30", deposit: 2000, total_amount: 2089 });
+  });
+
+  it("takes no online payment when the days are taken or the renter is blocked", async () => {
+    vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_x");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "s");
+    const { POST } = await import("@/app/api/payments/razorpay/order/route");
+    const razorpay = razorpaySays({});
+    fake.signIn(RENTER);
+    fake.queue("items", { data: listing, error: null }, { data: listing, error: null });
+    fake.rpcResult("jh_check_dates", { data: null, error: { message: "ITEM_UNAVAILABLE" } });
+    expect((await POST(post({ kind: "checkout", itemId: ITEM_ID, days: 1, startDate: "2026-12-28" }))).status).toBe(409);
+    fake.rpcResult("jh_check_dates", { data: "2026-12-29", error: null });
+    fake.rpcResult("jh_booking_deposit", { data: null, error: { message: "TRUST_BLOCKED" } });
+    expect((await POST(post({ kind: "checkout", itemId: ITEM_ID, days: 1, startDate: "2026-12-28" }))).status).toBe(403);
+    expect(razorpay).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+});
+
+describe("meetings and reviews", () => {
+  it("go to the database as the signed-in person", async () => {
+    const { POST } = await import("@/app/api/rentals/[id]/actions/route");
+    fake.signIn(OWNER);
+    const meeting = { action: "meeting", step: "propose", at: "2026-12-28T11:00:00.000Z", place: "Library" };
+    expect((await POST(post(meeting), params(RENTAL_ID))).status).toBe(200);
+    expect((await POST(post({ action: "review", stars: 4, comment: "Careful", reviewee: STRANGER.id }), params(RENTAL_ID))).status).toBe(200);
+    expect(fake.rpcCalls).toEqual([
+      { fn: "jh_meeting", args: { p_user: OWNER.id, p_rental: RENTAL_ID, p_action: "propose", p_at: meeting.at, p_place: "Library" } },
+      { fn: "jh_add_review", args: { p_user: OWNER.id, p_rental: RENTAL_ID, p_stars: 4, p_comment: "Careful" } },
+    ]);
+    for (const bad of [{ action: "review", stars: 6 }, { ...meeting, at: "tomorrow" }, { ...meeting, place: " " }]) {
+      expect((await POST(post(bad), params(RENTAL_ID))).status).toBe(400);
+    }
+  });
+
+  it("the public list asks only for visible reviews and never says who wrote them", async () => {
+    const { GET } = await import("@/app/api/reviews/route");
+    fake.signIn(RENTER);
+    const get = (q: string) => GET(new Request(`http://localhost/api/reviews${q}`, { headers: { authorization: "Bearer t" } }));
+    expect((await get("?user=nope")).status).toBe(400);
+    fake.queue("reviews", { data: [], error: null });
+    expect((await get(`?user=${OWNER.id}`)).status).toBe(200);
+    const { ops } = fake.calls.find((c) => c.table === "reviews")!;
+    expect(ops.find(([op]) => op === "select")![1][0]).not.toMatch(/reviewer|rental/);
+    expect(ops).toContainEqual(["eq", ["hidden", false]]);
+    expect(ops.some(([op, args]) => op === "lte" && args[0] === "visible_at")).toBe(true);
+  });
+
+  it("only the owner can edit a listing's value", async () => {
+    const { PATCH } = await import("@/app/api/items/[id]/route");
+    fake.signIn(STRANGER);
+    const res = await PATCH(post({ itemValue: 9000, deposit: 1800 }), params(ITEM_ID));
+    expect(res.status).toBe(404);
+    expect(fake.calls[0].ops).toContainEqual(["eq", ["owner_id", STRANGER.id]]);
   });
 });
 

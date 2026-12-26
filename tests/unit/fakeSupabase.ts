@@ -27,7 +27,7 @@ export function createFakeSupabase() {
     let result: Result | null = null;
     const take = () => (result ??= next(table));
     const proxy: Record<string, unknown> = {};
-    for (const op of ["select", "insert", "update", "delete", "eq", "neq", "in", "is", "or", "order", "limit", "not", "gt", "gte", "lt", "lte"]) {
+    for (const op of ["select", "insert", "update", "delete", "eq", "neq", "in", "is", "or", "order", "limit", "not", "gt", "gte", "lt", "lte", "range"]) {
       proxy[op] = (...args: unknown[]) => {
         call.ops.push([op, args]);
         return proxy;
