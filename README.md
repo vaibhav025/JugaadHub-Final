@@ -10,6 +10,10 @@ JugaadHub is built around a simple idea: students should not have to buy expensi
 - Listings with photo, daily rent, deposit, item value and maximum rental length
 - Checkout from the wallet or with Razorpay, with optional price negotiation
 - Rent and deposit held until the handover; full refund if either side cancels before it
+- Booking by date with a calendar per item: booked days are greyed out, and bookings never overlap
+- Handover meetings: one person suggests a time and place, the other accepts
+- A private calendar of everything you rented and lent
+- Two-way reviews with stars, and limits on costly items for low-rated renters
 - Handover with a 4-digit code and live camera photos
 - Late fees, extra-day requests, and a "Report a problem" flow settled by an admin
 - Wallet with history and withdrawals to UPI (sent by an admin)
@@ -95,7 +99,7 @@ Open `http://localhost:3000`.
 
 ## Database
 
-Run the files in `supabase/migrations/` in order, in the Supabase SQL Editor. The app and the latest migration must go live together.
+Run the files in `supabase/migrations/` in order, in the Supabase SQL Editor. Run a new migration before deploying the app version that needs it.
 
 ## Scripts
 

@@ -50,6 +50,10 @@ Book (wallet or Razorpay; everything held) → owner verifies renter's 4-digit O
 - `/api/rentals/[id]/actions`: cancel (before handover, full refund), dispute, extend, condition check. Disputes, withdrawals, reports and stuck rentals are handled at `/admin` (`/api/admin`).
 - Late: 3 h grace, then one day's rent per started day, max 7; deposit → wallet → the `dues` table. Anyone overdue or with dues can't book or withdraw.
 - The rules live in `supabase/migrations/20261226000000_rental_lifecycle.sql`; `lib/config.ts` and `lib/rental.ts` repeat them for display only, so change both.
+- **Dates:** a booking has `start_date` and `end_date` (India time). 28 to 29 is one paid day, due by 11:59 pm on the 29th; the next booking can start on the 30th. `jh_check_dates` prevents overlaps; `jh_booked_ranges()` gives the public calendar (no names). `items.is_available` only means "not with a renter right now". Not picked up by the last day: automatic full refund. Client helpers: `lib/dates.ts` (days are `YYYY-MM-DD` strings), `components/ui/RentalCalendar.tsx`.
+- **Meetings, reviews:** both through `/api/rentals/[id]/actions` (`meeting`, `review`). Reviews stay hidden until both are written or 7 days pass; never send unrevealed ones to a browser.
+- **Limits** on items worth ₹5,000 or more: `jh_trust_level` (ok / double deposit / blocked), applied by `jh_booking_deposit`; admins clear them with `jh_clear_limits`.
+- These rules live in `supabase/migrations/20261227000000_bookings_meetings_reviews.sql`, which also replaces some functions of the file above. Re-running the older file means running this one again after it.
 - Negotiation: `/api/offers` → `/api/offers/[id]/respond` (turn-based) → `/api/offers/[id]/pay`.
 
 ### State
