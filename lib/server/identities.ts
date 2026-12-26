@@ -1,4 +1,4 @@
-import { buildIdentity, type PublicIdentity } from "@/lib/identity";
+import { buildIdentity, type PublicIdentity, type Rating } from "@/lib/identity";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { dbError } from "./http";
 
@@ -36,4 +36,24 @@ export async function getIdentities(ids: string[], now = Date.now()): Promise<Pu
   for (const value of fresh) cache.set(value.id, { value, expires: now + TTL_MS });
   if (cache.size > 5_000) for (const [k, v] of cache) if (v.expires <= now) cache.delete(k);
   return [...result, ...fresh];
+}
+
+/** Ratings change after every rental, so they aren't cached. A failure only hides the stars. */
+export async function getRatings(ids: string[]): Promise<Map<string, Rating>> {
+  const { data, error } = await supabaseAdmin().rpc("jh_ratings", { p_ids: ids });
+  if (error) console.error("[profiles] ratings unavailable:", error.message);
+  type Row = {
+    user_id: string; renter_stars: number | null; renter_reviews: number; owner_stars: number | null; owner_reviews: number;
+    late_returns: number; lost_disputes: number; unpaid_fees: boolean;
+  };
+  const stars = (v: number | null) => (v === null ? null : Number(v));
+  return new Map(
+    ((data as Row[] | null) ?? []).map((r) => [
+      r.user_id,
+      {
+        renterStars: stars(r.renter_stars), renterReviews: r.renter_reviews, ownerStars: stars(r.owner_stars), ownerReviews: r.owner_reviews,
+        lateReturns: r.late_returns, lostDisputes: r.lost_disputes, unpaidFees: r.unpaid_fees,
+      },
+    ])
+  );
 }

@@ -22,7 +22,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
 
   const { data: rental, error } = await db
     .from("rentals")
-    .select("id, product_id, owner_id, renter_id, offer_status, status, rental_days, deposit")
+    .select("id, product_id, owner_id, renter_id, offer_status, status, rental_days, deposit, start_date")
     .eq("id", id)
     .maybeSingle();
   if (error) throw dbError(error);
@@ -44,9 +44,15 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
 
   let patch: Record<string, unknown>;
   if (action !== "reject") {
-    const { data: listing } = await db.from("items").select("is_available, archived_at").eq("id", rental.product_id).maybeSingle();
+    const { data: listing } = await db.from("items").select("archived_at").eq("id", rental.product_id).maybeSingle();
     if (!listing || listing.archived_at) throw new ApiError(404, "This listing no longer exists.");
-    if (listing.is_available === false) throw new ApiError(409, "This item is currently rented out.");
+    const { error: dates } = await db.rpc("jh_check_dates", {
+      p_item: rental.product_id,
+      p_start: rental.start_date ?? null,
+      p_days: rental.rental_days,
+      p_exclude: rental.id,
+    });
+    if (dates) throw dbError(dates);
   }
   if (action === "accept") {
     patch = { offer_status: "accepted", status: "pending_payment" };

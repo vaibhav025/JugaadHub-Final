@@ -7,16 +7,18 @@ import { generateOtp } from "@/lib/server/razorpay";
 const Body = z.object({
   itemId: z.string().uuid(),
   days: z.number().int().min(1).max(60),
+  /** First day. Left out: today. */
+  startDate: z.iso.date().optional(),
   // The total the renter saw. If the listing changed since, the booking is refused.
   expectedTotal: z.number().int().positive(),
 });
 
 // Book an item at its listed price, paid from the renter's wallet. Price, deposit and fee come
-// from the database; the debit, rental row and availability change are one transaction.
+// from the database; the date check, debit and rental row are one transaction.
 export const POST = handle(async (req: Request) => {
   const user = await requireUser(req);
   await limit(`checkout:${user.id}`, 10, 60_000);
-  const { itemId, days, expectedTotal } = await readJson(req, Body);
+  const { itemId, days, startDate, expectedTotal } = await readJson(req, Body);
 
   const otp = generateOtp();
   const { data, error } = await supabaseAdmin().rpc("jh_checkout", {
@@ -27,6 +29,7 @@ export const POST = handle(async (req: Request) => {
     p_otp: otp,
     p_renter_name: user.name,
     p_expected_total: expectedTotal,
+    p_start: startDate ?? null,
   });
   if (error) throw dbError(error);
 

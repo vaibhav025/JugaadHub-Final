@@ -10,6 +10,8 @@ const RESULTS: Record<string, [number, string]> = {
   FORBIDDEN: [403, "Only the owner can verify the handover."],
   INVALID_STATE: [409, "This rental isn't awaiting handover."],
   MISMATCH: [400, "That code doesn't match. Ask the renter to read it again."],
+  TOO_EARLY: [409, "This booking hasn't started yet. The code works from its first day."],
+  EXPIRED: [409, "The booked days have passed, so this booking is being refunded."],
   LOCKED: [423, "Too many wrong attempts. Ask the renter to contact support."],
 };
 

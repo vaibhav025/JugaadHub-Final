@@ -42,6 +42,19 @@ export const WITHDRAW_MIN = 50;
 export const COSTLY_ITEM_VALUE = 5000;
 export const COSTLY_ITEM_DEPOSIT_RATIO = 0.2;
 
+/** How far ahead a booking can start. */
+export const BOOK_AHEAD_DAYS = 90;
+export const REVIEW_WINDOW_DAYS = 7;
+/** Limits on items worth COSTLY_ITEM_VALUE or more, once a renter has this many reviews. */
+export const TRUST_MIN_REVIEWS = 3;
+export const TRUST_DOUBLE_BELOW = 3.5;
+export const TRUST_BLOCK_BELOW = 2.5;
+export type TrustLevel = "ok" | "double" | "blocked";
+
+/** The deposit someone pays for an item. Same rule as jh_booking_deposit. */
+export const depositFor = (item: { deposit: number; item_value?: number | null }, level: TrustLevel) =>
+  item.deposit * ((item.item_value ?? 0) >= COSTLY_ITEM_VALUE && level === "double" ? 2 : 1);
+
 /** Smallest deposit allowed for an item of this value. */
 export const minDepositFor = (itemValue: number) =>
   itemValue >= COSTLY_ITEM_VALUE ? Math.ceil(itemValue * COSTLY_ITEM_DEPOSIT_RATIO) : 0;

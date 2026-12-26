@@ -1,5 +1,16 @@
 import { isAllowedEmail } from "@/lib/config";
 
+/** Average stars and what is on record. Null stars: no visible reviews yet. */
+export interface Rating {
+  renterStars: number | null;
+  renterReviews: number;
+  ownerStars: number | null;
+  ownerReviews: number;
+  lateReturns: number;
+  lostDisputes: number;
+  unpaidFees: boolean;
+}
+
 /** How a user is shown to other students: one name + enrollment number, the same everywhere. */
 export interface PublicIdentity {
   id: string;
@@ -8,6 +19,7 @@ export interface PublicIdentity {
   enrollment: string | null;
   /** True when the account signed up with an @std.ggsipu.ac.in address. */
   campus: boolean;
+  rating?: Rating;
 }
 
 const titleCase = (s: string) =>

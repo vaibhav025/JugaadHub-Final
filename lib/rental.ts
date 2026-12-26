@@ -1,5 +1,5 @@
 // What a rental row means for the person looking at it. Display only: the SQL functions decide.
-import { DISPUTE_WINDOW_HOURS, LATE_FEE_MAX_DAYS, LATE_GRACE_HOURS, NOT_RETURNED_AFTER_DAYS } from "./config";
+import { REVIEW_WINDOW_DAYS, DISPUTE_WINDOW_HOURS, LATE_FEE_MAX_DAYS, LATE_GRACE_HOURS, NOT_RETURNED_AFTER_DAYS } from "./config";
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -29,6 +29,7 @@ export interface Rental {
   expected_return_at?: string | null;
   rent_released_at?: string | null;
   cancelled_at?: string | null;
+  cancelled_by?: string | null;
   dispute_status?: string | null;
   dispute_reason?: string | null;
   dispute_note?: string | null;
@@ -39,6 +40,13 @@ export interface Rental {
   condition_ok?: boolean | null;
   condition_note?: string | null;
   condition_at?: string | null;
+  completed_at?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  meet_at?: string | null;
+  meet_place?: string | null;
+  meet_status?: string | null;
+  meet_by?: string | null;
 }
 
 export const rentalTitle = (r: Pick<Rental, "product_name" | "items">) => r.product_name || r.items?.title || "Item";
@@ -88,6 +96,13 @@ export const canExtend = (r: Rental, now: number) =>
 export const canConfirmCondition = (r: Rental, now: number) =>
   r.status === "active" && !!r.handed_over_at && !r.condition_at && time(r.handed_over_at) > now - DAY;
 
+/** Booked, dates known, and the item hasn't changed hands yet. */
+export const canMeet = (r: Rental) => r.status === "active" && !r.before_image && !!r.start_date && !!r.end_date;
+
+/** Both people can review for a week after a rental that really took place. */
+export const canReview = (r: Rental, now: number) =>
+  r.status === "completed" && !!r.handed_over_at && time(r.completed_at) > now - REVIEW_WINDOW_DAYS * DAY;
+
 export type Tone = "good" | "progress" | "warning" | "bad" | "muted";
 export interface MoneyView {
   label: string;
@@ -106,7 +121,7 @@ export function moneyView(r: Rental, isOwner: boolean, now: number): MoneyView {
   if (r.status === "pending_payment") return { label: "Awaiting payment", tone: "warning", amount: null, note: "Not paid" };
   if (r.status === "cancelled") {
     if (r.dispute_status === "resolved") return { label: "Refunded", tone: "muted", amount: extra ? (isOwner ? extra : -extra) : null, note: "Refunded" };
-    if (r.cancelled_at) return { label: "Cancelled", tone: "muted", amount: null, note: isOwner ? "No charge" : "Refunded" };
+    if (r.cancelled_at) return { label: r.cancelled_by ? "Cancelled" : "Not picked up", tone: "muted", amount: null, note: isOwner ? "No charge" : "Refunded" };
     return { label: r.offer_status === "expired" ? "Offer expired" : "Offer declined", tone: "muted", amount: null, note: "Not paid" };
   }
   if (r.status === "completed") return { label: "Settled", tone: "good", amount: isOwner ? r.total_rent + extra : -(cost + extra) };
