@@ -152,7 +152,9 @@ const sections: LegalSection[] = [
           <li>
             <strong>Booking:</strong> the renter pays the rent, a refundable security deposit and the ₹
             {LEGAL.platformFee} platform fee. {LEGAL.productName} holds the money. Either side can cancel until the
-            handover, and the renter then gets everything back.
+            handover, and the renter then gets everything back. A booking has a first and a last day: from the 28th to
+            the 29th is one paid day, and the item is due back by the end of the 29th. If the item isn’t handed over by
+            the last day, the booking is cancelled and the renter gets everything back.
           </li>
           <li>
             <strong>Handover:</strong> the renter shows a 4-digit code (OTP) from the app. The owner checks it in the
@@ -185,6 +187,13 @@ const sections: LegalSection[] = [
           believes the item was damaged or not returned, they can raise a dispute (see{" "}
           <a href="#disputes" className={link}>Disputes</a>). Items worth ₹5,000 or more need a deposit of at least 20% of
           their value.
+        </p>
+        <p>
+          <strong>Reviews and limits:</strong> after a rental ends, both people can review each other for 7 days. Reviews
+          appear once both are written, or after the 7 days. Write only what is true and fair; we hide abusive reviews.
+          For items worth ₹5,000 or more, a renter with at least 3 reviews and an average below 3.5 stars pays double the
+          deposit. A renter with at least 3 reviews and an average below 2.5, or with 2 disputes decided against them,
+          can’t rent these items. You can ask an admin to review this from the Wallet page.
         </p>
         <p>
           <strong>Late returns:</strong> after 3 hours’ grace, the renter owes one day’s rent for each late day that has

@@ -41,7 +41,7 @@ const dataRows: { data: string; source: string; purpose: string }[] = [
     purpose: "Showing your item on the marketplace",
   },
   {
-    data: "Rentals and offers: who rented what, number of days, prices, deposit, platform fee, late fees, payment method, status, dates, the 4-digit handover code, condition notes and any problem you report",
+    data: "Rentals and offers: who rented what, the dates, prices, deposit, platform fee, late fees, payment method, status, the 4-digit handover code, condition notes and any problem you report",
     source: "Created when you make an offer or booking",
     purpose: "Carrying out the rental you asked for",
   },
@@ -61,9 +61,19 @@ const dataRows: { data: string; source: string; purpose: string }[] = [
     purpose: "Generating a helpful reply (sent to Groq, Google Gemini or OpenRouter; not stored by JugaadHub)",
   },
   {
-    data: "Calendar request details: owner’s email, your email and meeting time",
-    source: "You, only if you ask the AI assistant to schedule a handover",
-    purpose: "Creating the calendar booking you asked for",
+    data: "Handover meetings: the time and place suggested or agreed for a booking",
+    source: "You or the other person in the rental",
+    purpose: "Helping the two of you meet; only you two and admins can see it",
+  },
+  {
+    data: "Reviews: stars, comment, who wrote it and for which rental",
+    source: "You and the people you rent with, after a rental ends",
+    purpose: "Showing how reliable someone is, and deciding who may rent costly items",
+  },
+  {
+    data: "Track record: late returns, disputes decided against you and whether a late fee is unpaid",
+    source: "Worked out from your rentals",
+    purpose: "Shown to other logged-in students next to your rating, and used for the limit on costly items",
   },
   {
     data: "Payment records: Razorpay order ID, payment ID, amount and status",
@@ -96,7 +106,6 @@ const providers: { name: string; role: string }[] = [
   { name: "OpenRouter", role: "Backup AI for the Jugaad AI assistant; it passes your message to one of several AI companies" },
   { name: "Google", role: "Backup Gemini AI for the Jugaad AI assistant, and Google sign-in if you choose it" },
   { name: "Telegram", role: "Delivering login-alert messages to the JugaadHub operator" },
-  { name: "Corsair (calendar automation)", role: "Creating calendar bookings — only if you use the AI calendar feature and it is switched on" },
   { name: "Unsplash", role: "Sample product images on the homepage when there are few listings; your browser loads these directly from Unsplash" },
 ];
 
@@ -277,7 +286,7 @@ const sections: LegalSection[] = [
   },
   {
     id: "ai-assistant",
-    title: "Jugaad AI assistant and calendar bookings",
+    title: "Jugaad AI assistant",
     body: (
       <>
         <p>
@@ -286,11 +295,6 @@ const sections: LegalSection[] = [
           {LEGAL.productName} does not store these assistant conversations, but these companies process them under their own
           terms. <strong>Please don’t type sensitive personal information</strong> (for example ID
           numbers, passwords or health details) into the assistant.
-        </p>
-        <p>
-          If you ask the assistant to schedule a handover meeting, and the calendar feature is switched on, the owner’s
-          email, your email and the meeting time are sent to a calendar automation service (Corsair) to create the
-          booking.
         </p>
       </>
     ),

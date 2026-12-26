@@ -7,7 +7,7 @@
 
 export const LEGAL = {
   /** Date shown as "Last updated" on every policy page (ISO yyyy-mm-dd). */
-  lastUpdated: "2026-12-25",
+  lastUpdated: "2026-12-26",
   /** Draft banner is shown on policy pages while this is true. */
   isDraft: true,
 

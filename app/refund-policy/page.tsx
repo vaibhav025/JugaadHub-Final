@@ -180,6 +180,8 @@ const sections: LegalSection[] = [
         </p>
         <ul className={list}>
           <li>Once the owner has used your handover code, you can’t cancel any more. If they then don’t give you the item, report a problem.</li>
+          <li>If you never collect the item, the booking is cancelled after its last day and you get the full amount back.</li>
+          <li>If the previous renter is late and the item isn’t back in time for you, you can wait or cancel for a full refund.</li>
           <li>After the handover, returning early doesn’t refund the unused days.</li>
         </ul>
       </>
